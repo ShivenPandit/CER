@@ -140,9 +140,6 @@ export const FinancialBenefitsSection: React.FC<IFinancialBenefitsSectionProps> 
             onChange={(e) => {
               const q = e.target.value === "" ? "" : parseInt(e.target.value, 10);
               onChange("payback_quarters", q);
-              if (typeof q === "number" && q > 0) {
-                onChange("period", `${q} ${q === 1 ? "Quarter" : "Quarters"}`);
-              }
             }}
             onBlur={() => onBlur && onBlur("payback_quarters")}
             className={`w-full h-10 px-3 py-1.5 rounded-lg text-sm transition-colors font-medium text-slate-900 focus:outline-none ${

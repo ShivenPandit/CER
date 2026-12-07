@@ -21,7 +21,7 @@ import {
 import { ICERAttachment, ICERAttachmentManifestEntry } from "../models/AttachmentModel";
 import { IDirectoryUser, IUserRoleAssignment, IAdminAuditRecord, IAppUser, UserRole, SbuApprovalMap } from "../models/UserModel";
 import { PermissionService } from "./PermissionService";
-import { validateAttachment } from "../utils/attachmentValidation";
+import { validateAttachment, verifyFileMagicBytes, sanitizeAttachmentFileName } from "../utils/attachmentValidation";
 import { getCurrentFiscalYearPhasingLabels, formatLocalDate, formatLocalTime, getLocalComponents } from "../utils/dateUtils";
 import { SharePointOperations } from "../hooks/useSharePointOperations";
 import { PersonFieldService } from "./PersonFieldService";
@@ -4454,8 +4454,10 @@ export class SharePointCERDataService implements ICERDataService {
     options?: { versionTag?: string; proposalNo?: string; overwrite?: boolean }
   ): Promise<ICERAttachment> {
     const rawName = (attachment.name || "document").trim();
-    // Normalize file name: strip any legacy or previously generated proposal prefixes
-    const cleanOriginalName = rawName.replace(/^CER-\d{4}-\d{4}_(?:\d+_)?(?:[a-z0-9]+_)?/i, "");
+    // Normalize and sanitize file name: strip any legacy prefixes and unsafe path characters
+    const cleanOriginalName = sanitizeAttachmentFileName(
+      rawName.replace(/^CER-\d{4}-\d{4}_(?:\d+_)?(?:[a-z0-9]+_)?/i, "")
+    );
 
     const existing = await this.getAttachments(attachment.cerprno);
     const existingSize = existing.reduce((sum, a) => sum + (a.size || 0), 0);
@@ -4606,6 +4608,10 @@ export class SharePointCERDataService implements ICERDataService {
 
     if (attachment.data_url && attachment.data_url.indexOf("data:") === 0) {
       const buffer = this._base64ToArrayBuffer(attachment.data_url);
+      const magicCheck = verifyFileMagicBytes(new Uint8Array(buffer), cleanOriginalName);
+      if (!magicCheck.isValid) {
+        throw new Error(`[SharePoint Attachment Policy Violation] ${magicCheck.error}`);
+      }
       const versionPrefix = options?.versionTag ? `${options.versionTag}_` : "";
       const fileName = `${attachment.cerprno}_${versionPrefix}${cleanOriginalName}`;
 

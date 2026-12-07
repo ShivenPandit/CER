@@ -1,6 +1,6 @@
 import { IAppUser, UserRole } from "../models/UserModel";
 import { ICERProposal } from "../models/CERModel";
-import { IWorkflowLevel, isProjectOwnerStage } from "../models/WorkflowModel";
+import { IWorkflowLevel, IApprovalDecision, isProjectOwnerStage } from "../models/WorkflowModel";
 import { NavView } from "../components/Navigation/Sidebar";
 import { isDesignatedAdmin, normalizeUserIdentifier, checkUserHierarchyAdminAccess } from "./AuthService";
 
@@ -238,6 +238,143 @@ export class PermissionService {
     }
 
     return false;
+  }
+
+  /**
+   * Object-level authorization check (IDOR protection):
+   * Determines whether the current user is allowed to view a specific CER proposal's details,
+   * attachments, exports, submission timeline, or audit trail.
+   * Permitted principals:
+   * - Proposal Owner or Initiator (Created By), including Drafts
+   * - Administrators (submitted/non-Draft proposals or own Drafts)
+   * - Finance & Audit (submitted/non-Draft proposals)
+   * - Currently pending Approver(s) on the active stage (including Level 2 Project Owner)
+   * - Prior Approvers who recorded a decision on the proposal
+   * - Matrix Approvers assigned to the proposal's SBU (non-Draft proposals)
+   */
+  public static canViewCER(
+    proposal?: ICERProposal | null,
+    user?: IAppUser | null,
+    workflowLevels?: IWorkflowLevel[],
+    decisions?: IApprovalDecision[]
+  ): IActionAuthResult {
+    if (!user || !user.is_active) {
+      return { allowed: false, reason: "Your account is inactive or not authenticated." };
+    }
+    if (!proposal) {
+      return { allowed: false, reason: "Proposal not found." };
+    }
+
+    // 1. Owner or Initiator always has access (including Drafts)
+    if (this.isProposalOwner(proposal, user)) {
+      return { allowed: true };
+    }
+
+    const isDraft = (proposal.status || "").trim().toLowerCase() === "draft";
+    if (isDraft) {
+      // Unsubmitted Drafts belong strictly to the Owner / Initiator (or Admin only if needed)
+      if (this.hasRole(user, "Admin")) {
+        return { allowed: true };
+      }
+      return {
+        allowed: false,
+        reason: "Access Denied: Draft proposals are private to the CER Owner and Initiator until submitted.",
+      };
+    }
+
+    // 2. Administrators and Finance & Audit can view all submitted/non-Draft proposals
+    if (this.hasRole(user, "Admin") || this.hasRole(user, "Finance_Audit")) {
+      return { allowed: true };
+    }
+
+    const normUserEmail = this.normIdentity(user.email);
+    const normUserLogin = this.normIdentity(user.loginName);
+    const effectiveEmail = normUserEmail || (normUserLogin.indexOf("@") !== -1 ? normUserLogin : "");
+    const userPrefix = effectiveEmail ? effectiveEmail.split("@")[0] : "";
+    const cleanUserName = this.cleanDisplayName(user.name);
+
+    const matchesIdentity = (cand?: string | null): boolean => {
+      const n = this.normIdentity(cand || undefined);
+      if (!n) return false;
+      if (normUserEmail && n === normUserEmail) return true;
+      if (normUserLogin && n === normUserLogin) return true;
+      const candPrefix = n.indexOf("@") !== -1 ? n.split("@")[0] : "";
+      if (userPrefix && candPrefix && userPrefix === candPrefix) return true;
+      return false;
+    };
+
+    // 3. Currently pending approver on active stage
+    if (proposal.status === "In Approval") {
+      const currentStageConfig = workflowLevels?.find(
+        (l) => Number(l.level_id) === Number(proposal.current_level)
+      );
+      if (this.canApproveCER(proposal, user, currentStageConfig).allowed) {
+        return { allowed: true };
+      }
+      if (proposal.pending_with_email) {
+        const pendingEmails = proposal.pending_with_email.split(/[;,]/).map((e) => e.trim()).filter(Boolean);
+        if (pendingEmails.some(matchesIdentity)) {
+          return { allowed: true };
+        }
+      }
+    }
+
+    // 4. Prior approver who already recorded a decision on this proposal
+    if (decisions && decisions.length > 0) {
+      const acted = decisions.some((d) => {
+        if (matchesIdentity(d.approver_email)) return true;
+        const decName = this.cleanDisplayName(d.approver_name);
+        return Boolean(cleanUserName && decName && cleanUserName === decName);
+      });
+      if (acted) {
+        return { allowed: true };
+      }
+    }
+
+    // 5. Matrix Approver assigned to this proposal's SBU
+    const propSbu = (proposal.sbu || "").trim().toLowerCase();
+    const isApproverUser =
+      this.hasRole(user, "Approver") ||
+      (Array.isArray(user.approval_levels) && user.approval_levels.length > 0) ||
+      (user.approval_level !== undefined && user.approval_level !== null);
+
+    if (isApproverUser) {
+      const userSbus = user.sbus && user.sbus.length > 0
+        ? user.sbus.map((s) => s.trim().toLowerCase())
+        : (user.sbu ? [user.sbu.trim().toLowerCase()] : []);
+      if (
+        userSbus.indexOf("all") !== -1 ||
+        !propSbu ||
+        propSbu === "all" ||
+        userSbus.indexOf(propSbu) !== -1
+      ) {
+        return { allowed: true };
+      }
+    }
+
+    if (workflowLevels && workflowLevels.length > 0) {
+      const assignedInLevels = workflowLevels.some((lvl) => {
+        const lvlSbu = (lvl.sbu || "").trim().toLowerCase();
+        if (lvlSbu && lvlSbu !== "all" && propSbu && lvlSbu !== propSbu) return false;
+        if (lvl.approver_email && lvl.approver_email.split(/[;,]/).some(matchesIdentity)) return true;
+        if (Array.isArray(lvl.approvers)) {
+          return lvl.approvers.some((app: any) => {
+            if (matchesIdentity(app?.user_email) || matchesIdentity(app?.login_name)) return true;
+            const appName = this.cleanDisplayName(app?.user_name);
+            return Boolean(cleanUserName && appName && cleanUserName === appName);
+          });
+        }
+        return false;
+      });
+      if (assignedInLevels) {
+        return { allowed: true };
+      }
+    }
+
+    return {
+      allowed: false,
+      reason: `Access Denied: You do not have permission to view CER proposal '${proposal.cer_proposal_id || proposal.cerprno}'. Only the CER Owner, Initiator, assigned SBU Approvers, Finance & Audit, or Administrators may access this record.`,
+    };
   }
 
   /**

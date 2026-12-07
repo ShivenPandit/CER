@@ -201,6 +201,23 @@ async function runSecurityAndPermissionsTests(): Promise<void> {
   assert(PermissionService.canAccessAdmin(dualRoleUser), "Dual-role user has Admin console access");
   assert(PermissionService.canAccessView("pending-approvals", dualRoleUser), "Dual-role user has Pending Approvals access");
 
+  // Object-level authorization (IDOR) check for direct #display/CER-xxxx access
+  const otherUsersProposal: any = {
+    id: "46",
+    cerprno: "CER-2026-0046",
+    pr_name: "Test Project",
+    owname: "Shiven Pandit",
+    owner_email: "shiven.pandit@cairnindia.com",
+    created_by: "Shiven Pandit",
+    created_by_email: "shiven.pandit@cairnindia.com",
+    sbu: "RJ North",
+    status: "In Approval",
+    current_level: 1,
+    pending_with_email: "nitin.doshi@cairnindia.com",
+  };
+  assert(!PermissionService.canViewCER(otherUsersProposal, priyaUser).allowed, "Unrelated initiator is denied viewing another user's CER via IDOR");
+  assert(PermissionService.canViewCER(otherUsersProposal, dualRoleUser).allowed, "Admin / assigned SBU approver can view proposal");
+
   console.log("\n All Security & Permissions verification tests passed successfully!");
 }
 

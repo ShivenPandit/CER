@@ -6,7 +6,7 @@ import { IWorkflowLevel } from "../../models/WorkflowModel";
 import { IAppUser } from "../../models/UserModel";
 import { PermissionService } from "../../services/PermissionService";
 import { UserAvatar } from "../Common/UserAvatar";
-import { sanitizeMultiLineText, stripAttachmentsManifest } from "../../utils/sanitizationUtils";
+import { sanitizeMultiLineText, stripAttachmentsManifest, containsMaliciousScript } from "../../utils/sanitizationUtils";
 import { useModalScrollLock } from "../../hooks/useModalScrollLock";
 
 interface IApprovalDecisionModalProps {
@@ -75,6 +75,10 @@ export const ApprovalDecisionModal: React.FC<IApprovalDecisionModalProps> = ({
     }
     if (decision === "SENT_BACK" && !comments.trim()) {
       setCommentError("Please provide mandatory comments explaining what needs to be changed or corrected by the initiator.");
+      return;
+    }
+    if (comments.trim() && containsMaliciousScript(comments)) {
+      setCommentError("Comments contain disallowed HTML or script tags. Please remove any code snippets.");
       return;
     }
 

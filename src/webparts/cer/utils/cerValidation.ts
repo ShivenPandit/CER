@@ -230,6 +230,9 @@ export function validateField(
     case "owname": {
       const trimmed = String(value || "").trim();
       if (!trimmed) return "CER Owner Name is required. Please select a user from the directory.";
+      if (containsMaliciousScript(trimmed)) {
+        return "CER Owner Name contains disallowed HTML or script tags.";
+      }
       return undefined;
     }
 

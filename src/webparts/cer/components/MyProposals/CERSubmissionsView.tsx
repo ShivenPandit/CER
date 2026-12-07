@@ -11,7 +11,10 @@ import {
 } from "lucide-react";
 import { ICERProposal } from "../../models/CERModel";
 import { IAppUser } from "../../models/UserModel";
+import { IWorkflowLevel } from "../../models/WorkflowModel";
 import { ICERDataService } from "../../services/ICERDataService";
+import { PermissionService } from "../../services/PermissionService";
+import { AccessDeniedView } from "../Shared/AccessDeniedView";
 import { StatusBadge } from "../Shared/StatusBadge";
 import { useToast } from "../Shared/ToastProvider";
 
@@ -19,6 +22,7 @@ interface ICERSubmissionsViewProps {
   cerProposalId: string;
   dataService: ICERDataService;
   currentUser: IAppUser;
+  workflowLevels?: IWorkflowLevel[];
   onNavigateToDisplay: (cerprno: string) => void;
   onNavigateToChange: (cerprno: string) => void;
   onBack: () => void;
@@ -28,6 +32,7 @@ export const CERSubmissionsView: React.FC<ICERSubmissionsViewProps> = ({
   cerProposalId,
   dataService,
   currentUser,
+  workflowLevels,
   onNavigateToDisplay,
   onNavigateToChange,
   onBack,
@@ -36,13 +41,29 @@ export const CERSubmissionsView: React.FC<ICERSubmissionsViewProps> = ({
   const [activeProposal, setActiveProposal] = useState<ICERProposal | null>(null);
   const [historyProposals, setHistoryProposals] = useState<ICERProposal[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [accessDeniedReason, setAccessDeniedReason] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
     const fetchSubmissions = async (): Promise<void> => {
       setIsLoading(true);
+      setAccessDeniedReason(null);
       try {
         const { active, history } = await dataService.getAllSubmissionsForCER(cerProposalId);
+        const primary = active || (history && history[0]) || null;
+        if (primary) {
+          const viewAuth = PermissionService.canViewCER(primary, currentUser, workflowLevels);
+          if (!viewAuth.allowed) {
+            if (isMounted) {
+              setActiveProposal(null);
+              setHistoryProposals([]);
+              setAccessDeniedReason(
+                viewAuth.reason || "You do not have permission to view this CER proposal's submissions."
+              );
+            }
+            return;
+          }
+        }
         if (isMounted) {
           setActiveProposal(active);
           setHistoryProposals(history || []);
@@ -63,7 +84,7 @@ export const CERSubmissionsView: React.FC<ICERSubmissionsViewProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [cerProposalId, dataService, toast]);
+  }, [cerProposalId, dataService, toast, currentUser?.email, currentUser?.role, workflowLevels]);
 
   const projectName =
     activeProposal?.pr_name || historyProposals[0]?.pr_name || "Capital Expenditure Request";
@@ -142,6 +163,13 @@ export const CERSubmissionsView: React.FC<ICERSubmissionsViewProps> = ({
           <div className="w-7 h-7 border-2 border-[#012964] border-t-transparent rounded-full animate-spin mx-auto" />
           <p className="font-medium">Loading proposal history...</p>
         </div>
+      ) : accessDeniedReason ? (
+        <AccessDeniedView
+          currentUser={currentUser}
+          attemptedView="cer-submissions"
+          customMessage={accessDeniedReason}
+          onGoHome={onBack}
+        />
       ) : (
         <>
           {/* Historical Snapshots Archive */}

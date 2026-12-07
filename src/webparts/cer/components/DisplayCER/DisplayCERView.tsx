@@ -37,8 +37,10 @@ import { StatusHistoryModal } from '../ApprovalWorkflow/StatusHistoryModal';
 import { AuditTrailModal } from '../Audit/AuditTrailModal';
 import { ProposalHistoryModal } from './ProposalHistoryModal';
 import { UserAvatar } from '../Common/UserAvatar';
+import { AccessDeniedView } from '../Shared/AccessDeniedView';
 import { calculateExactDays, getCurrentFiscalYearPhasingLabels } from "../../utils/dateUtils";
 import { stripAttachmentsManifest } from "../../utils/sanitizationUtils";
+import { sanitizeAttachmentFileName } from "../../utils/attachmentValidation";
 
 interface IDisplayCERViewProps {
   dataService: ICERDataService;
@@ -66,6 +68,7 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
   const [historyProposals, setHistoryProposals] = useState<ICERProposal[]>([]);
   const toast = useToast();
   const [isLoading, setIsLoading] = useState(false);
+  const [accessDeniedReason, setAccessDeniedReason] = useState<string | null>(null);
   const [isStatusHistoryOpen, setIsStatusHistoryOpen] = useState(false);
   const [isProposalHistoryOpen, setIsProposalHistoryOpen] = useState(false);
   const [isAuditTrailOpen, setIsAuditTrailOpen] = useState(false);
@@ -78,6 +81,7 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
     }
 
     setIsLoading(true);
+    setAccessDeniedReason(null);
 
     try {
       const found = await dataService.getProposalByNumber(cerprno.trim());
@@ -85,11 +89,28 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
         toast.error(`Proposal '${cerprno}' not found in the system.`, "Not Found");
         setProposal(null);
       } else {
-        setProposal(found);
-        const [atts, lvls, decs, roles, hist] = await Promise.all([
-          dataService.getAttachments(found.cerprno, { proposal: found, forceRefresh: true }),
+        const [lvls, decs] = await Promise.all([
           dataService.getWorkflowLevels(found.sbu),
           dataService.getApprovalDecisions(found.cerprno),
+        ]);
+
+        // Enforce strict proposal-level object authorization (IDOR protection)
+        const viewAuth = PermissionService.canViewCER(found, currentUser, lvls, decs);
+        if (!viewAuth.allowed) {
+          setProposal(null);
+          setAttachments([]);
+          setWorkflowLevels([]);
+          setDecisions([]);
+          setHistoryProposals([]);
+          setAccessDeniedReason(
+            viewAuth.reason || "You do not have permission to view this CER proposal."
+          );
+          return;
+        }
+
+        setProposal(found);
+        const [atts, roles, hist] = await Promise.all([
+          dataService.getAttachments(found.cerprno, { proposal: found, forceRefresh: true }),
           dataService.getUserRoles().catch(() => []),
           dataService.getProposalHistory(found.cer_proposal_id || found.cerprno).catch(() => []),
         ]);
@@ -147,10 +168,10 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
   };
 
   useEffect(() => {
-    if (initialProposalId) {
+    if (initialProposalId && currentUser && currentUser.is_active) {
       loadProposal(initialProposalId).catch((err) => console.error(err));
     }
-  }, [initialProposalId]);
+  }, [initialProposalId, currentUser?.email, currentUser?.role, currentUser?.roles?.join(",")]);
 
   const handleLookup = (e: React.FormEvent): void => {
     e.preventDefault();
@@ -158,7 +179,11 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
   };
 
   const handleDownloadPDF = async () => {
-    if (!proposal) return;
+    if (!proposal || accessDeniedReason) return;
+    if (!PermissionService.canViewCER(proposal, currentUser, workflowLevels, decisions).allowed) {
+      toast.error("Access Denied: You do not have permission to export this proposal.", "Access Denied");
+      return;
+    }
     const toastId = toast.loading("Generating official CER PDF document...", "Exporting PDF");
     try {
       const liveLevels = proposal.sbu
@@ -189,7 +214,11 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
   };
 
   const handleDownloadExcel = () => {
-    if (!proposal) return;
+    if (!proposal || accessDeniedReason) return;
+    if (!PermissionService.canViewCER(proposal, currentUser, workflowLevels, decisions).allowed) {
+      toast.error("Access Denied: You do not have permission to export this proposal.", "Access Denied");
+      return;
+    }
     try {
       ExcelExportService.exportSingleProposal(proposal);
       toast.success(`Exported ${proposal.cerprno} to Excel.`, "Excel Ready");
@@ -417,8 +446,18 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
         )}
       </div>
 
+      {/* Access Denied View (IDOR Protection) */}
+      {accessDeniedReason && !isLoading && (
+        <AccessDeniedView
+          currentUser={currentUser}
+          attemptedView="display"
+          customMessage={accessDeniedReason}
+          onGoHome={onCancel}
+        />
+      )}
+
       {/* Main Display Body */}
-      {proposal && (
+      {proposal && !accessDeniedReason && (
         <div className="space-y-4">
           {/* Executive Proposal Summary Card */}
           <div className="p-4 sm:p-6 bg-white rounded-2xl border border-slate-200/80 shadow-subtle space-y-4">
@@ -523,7 +562,9 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
                 <div className="min-w-0">
                   <p className="text-xs sm:text-[13px] text-slate-500 font-semibold">Duration</p>
                   <p className="text-sm sm:text-[15px] font-bold text-slate-900 truncate mt-0.5">
-                    {proposal.period || (proposal.st_date && proposal.com_date ? `${calculateExactDays(proposal.st_date, proposal.com_date)} Days` : `${proposal.duration_months} Months`)}
+                    {proposal.st_date && proposal.com_date
+                      ? `${calculateExactDays(proposal.st_date, proposal.com_date)} Days`
+                      : (proposal.duration_months ? `${proposal.duration_months} Months` : (proposal.period || "N/A"))}
                   </p>
                 </div>
               </div>
@@ -894,7 +935,7 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
                     {att.data_url && (
                       <a
                         href={att.data_url}
-                        download={att.name}
+                        download={sanitizeAttachmentFileName(att.name)}
                         className="px-3.5 py-1.5 text-xs sm:text-[13px] font-semibold cer-text-blue bg-white border cer-border-blue rounded-lg hover:bg-blue-50 transition-colors shrink-0"
                       >
                         Download

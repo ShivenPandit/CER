@@ -18,6 +18,8 @@ import {
   MAX_TOTAL_SIZE_BYTES,
   formatBytes,
   validateBatchAttachments,
+  validateFileHeaderFromBlob,
+  sanitizeAttachmentFileName,
   getFileExtension,
 } from "../../utils/attachmentValidation";
 
@@ -77,37 +79,59 @@ export const AttachmentSection: React.FC<IAttachmentSectionProps> = ({
   }, [usagePercent]);
 
   // Process incoming files from either file input or drag-and-drop
-  const processFiles = (fileList: FileList | File[]) => {
+  const processFiles = async (fileList: FileList | File[]) => {
     const rawFiles: File[] = Array.from(fileList);
     if (rawFiles.length === 0) return;
 
-    // Validate incoming batch against current attachments
+    // Validate incoming batch against current attachments (format, double extension, MIME, size)
     const { accepted, rejected } = validateBatchAttachments(rawFiles, attachments);
 
     // Collect errors for inline display
-    if (rejected.length > 0) {
-      const errorMsgs = rejected.map((r) => r.error);
-      setValidationErrors((prev) => [...prev, ...errorMsgs]);
-    }
+    const newErrors: string[] = rejected.map((r) => r.error);
 
     if (accepted.length === 0) {
+      if (newErrors.length > 0) {
+        setValidationErrors((prev) => [...prev, ...newErrors]);
+      }
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
-    // Set processing state
+    // Verify real magic-byte file signatures on every accepted file before reading/attaching
     setIsProcessing(true);
     onUploadingChange?.(true);
 
+    const signatureValidFiles: { file: File; size: number; name: string }[] = [];
+    for (const item of accepted) {
+      const sigCheck = await validateFileHeaderFromBlob(item.file, item.name);
+      if (!sigCheck.isValid) {
+        newErrors.push(sigCheck.error || `File '${item.name}' failed file signature verification.`);
+      } else {
+        signatureValidFiles.push(item);
+      }
+    }
+
+    if (newErrors.length > 0) {
+      setValidationErrors((prev) => [...prev, ...newErrors]);
+    }
+
+    if (signatureValidFiles.length === 0) {
+      setIsProcessing(false);
+      onUploadingChange?.(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+
     let processedCount = 0;
-    accepted.forEach(({ file }) => {
+    signatureValidFiles.forEach(({ file }) => {
       const reader = new FileReader();
+      const safeName = sanitizeAttachmentFileName(file.name);
 
       reader.onload = () => {
         const newAttachment: ICERAttachment = {
           id: `att-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
           cerprno: cerprno || "TEMP",
-          name: file.name,
+          name: safeName,
           size: file.size,
           type: file.type || "application/octet-stream",
           data_url: reader.result as string,
@@ -118,7 +142,7 @@ export const AttachmentSection: React.FC<IAttachmentSectionProps> = ({
         onAddAttachment(newAttachment);
         processedCount++;
 
-        if (processedCount === accepted.length) {
+        if (processedCount === signatureValidFiles.length) {
           setIsProcessing(false);
           onUploadingChange?.(false);
           if (fileInputRef.current) {
@@ -133,7 +157,7 @@ export const AttachmentSection: React.FC<IAttachmentSectionProps> = ({
           ...prev,
           `Failed to read file '${file.name}'. Please try uploading it again.`,
         ]);
-        if (processedCount === accepted.length) {
+        if (processedCount === signatureValidFiles.length) {
           setIsProcessing(false);
           onUploadingChange?.(false);
           if (fileInputRef.current) {
@@ -148,7 +172,7 @@ export const AttachmentSection: React.FC<IAttachmentSectionProps> = ({
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
-      processFiles(e.target.files);
+      void processFiles(e.target.files);
     }
   };
 
@@ -171,7 +195,7 @@ export const AttachmentSection: React.FC<IAttachmentSectionProps> = ({
     e.stopPropagation();
     setIsDragOver(false);
     if (!isReadOnly && e.dataTransfer.files) {
-      processFiles(e.dataTransfer.files);
+      void processFiles(e.dataTransfer.files);
     }
   };
 
@@ -179,7 +203,7 @@ export const AttachmentSection: React.FC<IAttachmentSectionProps> = ({
     if (att.data_url) {
       const link = document.createElement("a");
       link.href = att.data_url;
-      link.download = att.name;
+      link.download = sanitizeAttachmentFileName(att.name);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);

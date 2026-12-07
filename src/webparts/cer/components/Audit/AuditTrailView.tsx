@@ -13,7 +13,12 @@ import {
   Clock,
 } from "lucide-react";
 import { ICERAuditRecord } from "../../models/AuditModel";
+import { ICERProposal } from "../../models/CERModel";
+import { IAppUser } from "../../models/UserModel";
+import { IWorkflowLevel } from "../../models/WorkflowModel";
 import { ICERDataService } from "../../services/ICERDataService";
+import { PermissionService } from "../../services/PermissionService";
+import { AccessDeniedView } from "../Shared/AccessDeniedView";
 import { RemarksDiffModal } from "./RemarksDiffModal";
 import { useDynamicPagination } from "../../hooks/useDynamicPagination";
 import { DataTablePagination } from '../Shared/DataTablePagination';
@@ -22,6 +27,9 @@ import { formatLocalDate, formatLocalTime } from "../../utils/dateUtils";
 
 interface IAuditTrailViewProps {
   dataService: ICERDataService;
+  currentUser?: IAppUser;
+  proposals?: ICERProposal[];
+  workflowLevels?: IWorkflowLevel[];
   initialProposalId?: string;
   onNavigateToDisplay?: (cerprno: string) => void;
   onCancel?: () => void;
@@ -29,6 +37,9 @@ interface IAuditTrailViewProps {
 
 export const AuditTrailView: React.FC<IAuditTrailViewProps> = ({
   dataService,
+  currentUser,
+  proposals,
+  workflowLevels,
   initialProposalId,
   onNavigateToDisplay,
   onCancel,
@@ -38,6 +49,39 @@ export const AuditTrailView: React.FC<IAuditTrailViewProps> = ({
   const [filterUser, setFilterUser] = useState("");
   const [filterField, setFilterField] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [accessDeniedReason, setAccessDeniedReason] = useState<string | null>(null);
+
+  // Build authorized CER identifier set for object-level access filtering
+  const isUnrestrictedAuditViewer = Boolean(
+    currentUser &&
+    (PermissionService.hasRole(currentUser, "Admin") || PermissionService.hasRole(currentUser, "Finance_Audit"))
+  );
+
+  const authorizedCerKeys = useMemo(() => {
+    const keys = new Set<string>();
+    if (!proposals || !currentUser) return keys;
+    proposals.forEach((p) => {
+      if (PermissionService.canViewCER(p, currentUser, workflowLevels).allowed) {
+        if (p.cerprno) keys.add(p.cerprno.trim().toUpperCase());
+        if (p.cer_proposal_id) keys.add(p.cer_proposal_id.trim().toUpperCase());
+        if (p.proposal_no) keys.add(p.proposal_no.trim().toUpperCase());
+      }
+    });
+    return keys;
+  }, [proposals, currentUser, workflowLevels]);
+
+  const scopeRecordsForCurrentUser = (records: ICERAuditRecord[]): ICERAuditRecord[] => {
+    if (!currentUser || isUnrestrictedAuditViewer) {
+      return records;
+    }
+    if (!proposals) {
+      return [];
+    }
+    return records.filter((r) => {
+      const key = (r.cerprno || "").trim().toUpperCase();
+      return Boolean(key && authorizedCerKeys.has(key));
+    });
+  };
 
   // Sorting
   const [sortField, setSortField] = useState<keyof ICERAuditRecord>("timestamp");
@@ -48,11 +92,37 @@ export const AuditTrailView: React.FC<IAuditTrailViewProps> = ({
   // Modal state
   const [activeDiffRow, setActiveDiffRow] = useState<ICERAuditRecord | null>(null);
 
+  const verifyProposalIdAccess = async (targetId?: string): Promise<boolean> => {
+    if (!targetId || !currentUser || isUnrestrictedAuditViewer) {
+      setAccessDeniedReason(null);
+      return true;
+    }
+    const cleanTarget = targetId.trim().toUpperCase();
+    if (authorizedCerKeys.has(cleanTarget)) {
+      setAccessDeniedReason(null);
+      return true;
+    }
+    const found = await dataService.getProposalByNumber(targetId.trim()).catch(() => null);
+    if (found && !PermissionService.canViewCER(found, currentUser, workflowLevels).allowed) {
+      setAccessDeniedReason(
+        `Access Denied: You do not have permission to view audit records for CER proposal '${targetId.trim()}'.`
+      );
+      return false;
+    }
+    setAccessDeniedReason(null);
+    return true;
+  };
+
   const loadAuditTrail = async (): Promise<void> => {
     setIsLoading(true);
     try {
+      const allowed = await verifyProposalIdAccess(initialProposalId);
+      if (!allowed) {
+        setAuditRows([]);
+        return;
+      }
       const records = await dataService.getAuditTrail(initialProposalId);
-      setAuditRows(records);
+      setAuditRows(scopeRecordsForCurrentUser(records));
     } catch (e) {
       console.error("Error loading audit trail:", e);
     } finally {
@@ -62,7 +132,7 @@ export const AuditTrailView: React.FC<IAuditTrailViewProps> = ({
 
   useEffect(() => {
     loadAuditTrail().catch((e) => console.error(e));
-  }, [initialProposalId]);
+  }, [initialProposalId, currentUser?.email, authorizedCerKeys]);
 
   // Filtered rows
   const filteredRows = useMemo(() => {
@@ -111,8 +181,14 @@ export const AuditTrailView: React.FC<IAuditTrailViewProps> = ({
     e.preventDefault();
     setIsLoading(true);
     try {
-      const records = await dataService.getAuditTrail(filterProposal.trim() || undefined);
-      setAuditRows(records);
+      const target = filterProposal.trim() || undefined;
+      const allowed = await verifyProposalIdAccess(target);
+      if (!allowed) {
+        setAuditRows([]);
+        return;
+      }
+      const records = await dataService.getAuditTrail(target);
+      setAuditRows(scopeRecordsForCurrentUser(records));
       pagination.setCurrentPage(1);
     } catch (e) {
       console.error("Error filtering audit trail:", e);
@@ -125,9 +201,10 @@ export const AuditTrailView: React.FC<IAuditTrailViewProps> = ({
     setFilterProposal("");
     setFilterUser("");
     setFilterField("");
+    setAccessDeniedReason(null);
     setIsLoading(true);
     const records = await dataService.getAuditTrail();
-    setAuditRows(records);
+    setAuditRows(scopeRecordsForCurrentUser(records));
     pagination.setCurrentPage(1);
     setIsLoading(false);
   };
@@ -142,6 +219,17 @@ export const AuditTrailView: React.FC<IAuditTrailViewProps> = ({
       setSortAsc(true);
     }
   };
+
+  if (accessDeniedReason && currentUser) {
+    return (
+      <AccessDeniedView
+        currentUser={currentUser}
+        attemptedView="audit-trail"
+        customMessage={accessDeniedReason}
+        onGoHome={onCancel || (() => {})}
+      />
+    );
+  }
 
   return (
     <div className="space-y-4 sm:space-y-6">

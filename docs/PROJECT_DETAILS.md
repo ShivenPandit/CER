@@ -351,6 +351,22 @@ Every authenticated user can access the 5 standard CER pages without requiring a
   - `role`: Choice column with single option `Admin`. Preserved even when a user has zero SBU assignments; left blank for normal stage approvers.
   - Level 2 is dynamic per proposal and auto-routes to each proposal's Project Owner (`cerOwner` / `owner_email`).
 
+### 8.3 Security Hardening & SharePoint List Permissions (WASA / VAPT Compliance)
+
+- **Object-Level Authorization (`PermissionService.canViewCER`)**:
+  - Direct deep-links (`#display/CER-xxxx`, `#cer-submissions/CER-xxxx`, `#audit-trail/CER-xxxx`) and `Approval History` enforce proposal-level access control. Only the **CER Owner**, **Initiator**, **Administrators**, **Finance & Audit**, **Assigned SBU Approvers**, **Pending Approvers**, and **Prior Approvers** can view proposal details, attachments, PDF/Excel exports, and audit history.
+  - Unsubmitted `Draft` proposals are restricted strictly to the **CER Owner / Initiator** (and Administrators).
+  - **Reports & Analytics** intentionally retains full non-draft visibility across all authenticated users per client governance policy.
+- **Attachment Signature & Extension Validation**:
+  - Every upload is verified on both UI (`AttachmentSection`) and service (`addAttachment`) boundaries against allowed extensions, dangerous double-extension patterns (e.g., `.exe.pdf`, `.html.pdf`), MIME consistency, 0-byte rejection, filename sanitization, and **magic-byte file header verification** (blocking disguised PE/ELF executables and HTML/SVG scripts).
+- **XSS & Formula Injection Hardening**:
+  - `containsMaliciousScript()` executes stateless regex checks across all text fields, remarks, and approval comments; `ExcelExportService` neutralizes leading `=`, `+`, `-`, `@`, tab, and CR triggers.
+- **Recommended SharePoint List-Level Permission Hardening (Site Admin Configuration)**:
+  1. **`CERRoleMatrix` & `SBUMaster`**: Break permission inheritance &rarr; **Read** for All Portal Users (required at bootstrap), **Edit/Contribute** restricted strictly to **CER Admins / Site Owners**.
+  2. **`CERProposals` & `CERProposalsHistory`**: Enable **Item-level Permissions** (`Read items that were created by the user` + `Create items and edit items that were created by the user`) OR assign **Contribute** to Initiators while granting **Approvers / Finance & Audit** explicit read/approve group permissions so raw REST queries cannot bypass SPFx UI filtering.
+  3. **`CERAttachments`**: Align document library permissions with `CERProposals` (Contributors add/read own or workflow-shared attachments; Delete restricted to Owners/Admins).
+  4. **`CERMailTrigger`**: Grant **Add Only** or standard **Contribute** without Read-All access (Power Automate service account consumes and deletes processed items).
+
 ---
 
 ## 9. Master Lists & Naming Standards Reference

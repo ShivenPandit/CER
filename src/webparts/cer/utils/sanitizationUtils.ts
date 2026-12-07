@@ -10,7 +10,7 @@ import { ICERProposal } from "../models/CERModel";
  * 4. Full proposal payload sanitization before persistence and validation.
  */
 
-// Matches executable HTML tags and script containers
+// Matches executable HTML tags and script containers (global /g for replace() only; test helpers construct non-global checks)
 const SCRIPT_TAG_REGEX = /<\s*script\b[^>]*>[\s\S]*?<\s*\/\s*script\s*>/gi;
 const IFRAME_TAG_REGEX = /<\s*iframe\b[^>]*>[\s\S]*?<\s*\/\s*iframe\s*>/gi;
 const OBJECT_TAG_REGEX = /<\s*object\b[^>]*>[\s\S]*?<\s*\/\s*object\s*>/gi;
@@ -20,9 +20,10 @@ const STYLE_TAG_REGEX = /<\s*style\b[^>]*>[\s\S]*?<\s*\/\s*style\s*>/gi;
 // Matches inline event handlers and pseudo-protocols
 const JAVASCRIPT_PROTOCOL_REGEX = /javascript\s*:/gi;
 const VBSCRIPT_PROTOCOL_REGEX = /vbscript\s*:/gi;
-const DATA_HTML_PROTOCOL_REGEX = /data\s*:\s*text\/html/gi;
+const DATA_HTML_PROTOCOL_REGEX = /data\s*:\s*(?:text\/html|image\/svg\+xml)/gi;
 const INLINE_EVENT_HANDLER_REGEX = /\bon\w+\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi;
 const TAG_WITH_EVENT_HANDLER_REGEX = /<[-a-zA-Z0-9_]+(?:\s+[^>]*?)?\bon\w+\s*=[^>]*>/gi;
+const DANGEROUS_ATTR_REGEX = /\b(?:srcdoc|formaction|xlink:href)\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi;
 
 // Control / Non-printable characters (excluding standard tabs and newlines)
 // eslint-disable-next-line no-control-regex
@@ -77,6 +78,7 @@ export function disarmFormulaInjection(value: any): any {
 
 /**
  * Checks whether a text string contains active malicious script or tag injection patterns.
+ * Uses stateless non-global regex checks so repeated validation calls never suffer from lastIndex drift.
  */
 export function containsMaliciousScript(val?: string | null): boolean {
   if (!val || typeof val !== "string") return false;
@@ -84,17 +86,23 @@ export function containsMaliciousScript(val?: string | null): boolean {
   const testStr = val.trim();
   if (!testStr) return false;
 
-  if (SCRIPT_TAG_REGEX.test(testStr)) return true;
-  if (/<\s*\/?\s*(script|iframe|object|embed|style|html|body|svg)\b/i.test(testStr)) return true;
-  if (IFRAME_TAG_REGEX.test(testStr)) return true;
-  if (OBJECT_TAG_REGEX.test(testStr)) return true;
-  if (EMBED_TAG_REGEX.test(testStr)) return true;
-  if (JAVASCRIPT_PROTOCOL_REGEX.test(testStr)) return true;
-  if (VBSCRIPT_PROTOCOL_REGEX.test(testStr)) return true;
-  if (DATA_HTML_PROTOCOL_REGEX.test(testStr)) return true;
+  if (/<\s*\/?\s*(script|iframe|object|embed|style|html|body|svg|img|math|meta|link|base|form|input|button|details|video|audio|template)\b/i.test(testStr)) {
+    return true;
+  }
+  if (/<\s*script\b[^>]*>[\s\S]*?<\s*\/\s*script\s*>/i.test(testStr)) return true;
+  if (/javascript\s*:/i.test(testStr)) return true;
+  if (/vbscript\s*:/i.test(testStr)) return true;
+  if (/data\s*:\s*(?:text\/html|image\/svg\+xml)/i.test(testStr)) return true;
+  if (/expression\s*\(/i.test(testStr)) return true;
 
-  // Check for HTML tag containing inline event handler (e.g. <img src=x onerror=...>)
-  if (/<[^>]+?\bon\w+\s*=/i.test(testStr)) return true;
+  // Check for HTML tag containing inline event handler or active attributes (e.g. <img src=x onerror=...>, <iframe srcdoc=...>)
+  if (/<[^>]+?\bon[a-z]{2,}\s*=/i.test(testStr)) return true;
+  if (/\b(?:srcdoc|formaction|xlink:href)\s*=/i.test(testStr)) return true;
+
+  // Check HTML entity / URL-encoded script tag smuggling attempts (e.g. &lt;script, &#x3c;script, %3cscript)
+  if (/(?:&lt;|&#0*60;|&#x0*3c;|%3c)\s*\/?\s*(script|iframe|object|embed|svg|img)/i.test(testStr)) {
+    return true;
+  }
 
   return false;
 }
@@ -171,7 +179,8 @@ export function sanitizeMultiLineText(val?: string | null): string {
     .replace(VBSCRIPT_PROTOCOL_REGEX, "")
     .replace(DATA_HTML_PROTOCOL_REGEX, "")
     .replace(TAG_WITH_EVENT_HANDLER_REGEX, "")
-    .replace(INLINE_EVENT_HANDLER_REGEX, "");
+    .replace(INLINE_EVENT_HANDLER_REGEX, "")
+    .replace(DANGEROUS_ATTR_REGEX, "");
 
   // Normalize whitespace per line while preserving line structure
   const lines = text.split("\n").map((line) => line.replace(/[ \t]+/g, " ").trim());

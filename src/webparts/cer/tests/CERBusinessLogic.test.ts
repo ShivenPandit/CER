@@ -6,7 +6,9 @@ import { EmailTemplateService } from "../services/EmailTemplateService";
 import { buildTableRowsForIteration, IIterationRun, IProposalVersionEntry } from "../components/ApprovalWorkflow/StatusHistoryModal";
 import { buildActiveCycleUpcomingRowsForPdf } from "../utils/pdfWorkflowHelpers";
 import { IWorkflowLevel } from "../models/WorkflowModel";
-import { formatUserFriendlySharePointError, normalizeUserLogon } from "../utils/sanitizationUtils";
+import { formatUserFriendlySharePointError, normalizeUserLogon, containsMaliciousScript } from "../utils/sanitizationUtils";
+import { validateAttachment, verifyFileMagicBytes, hasDangerousDoubleExtension, sanitizeAttachmentFileName } from "../utils/attachmentValidation";
+import { calculateExactDays } from "../utils/dateUtils";
 import { PermissionService } from "../services/PermissionService";
 import { IAppUser } from "../models/UserModel";
 import {
@@ -2105,5 +2107,161 @@ describe("CER Management System - Business Logic & Requirements Tests", () => {
     );
     expect(southFinanceRows.length).toBe(1);
     expect(southFinanceRows[0].approval_level).toBe(1);
+  });
+
+  // WASA-SEC-01: Proposal-level IDOR protection (PermissionService.canViewCER)
+  test("WASA-SEC-01: PermissionService.canViewCER enforces strict proposal-level access control", () => {
+    const shivenProposal: any = {
+      id: "46",
+      cerprno: "CER-2026-0046",
+      cer_proposal_id: "CER-2026-0046",
+      pr_name: "Test Project for mail 2",
+      owname: "Shiven Pandit (Microlink)",
+      owner_email: "shiven.pandit@cairnindia.com",
+      created_by: "Shiven Pandit (Microlink)",
+      created_by_email: "shiven.pandit@cairnindia.com",
+      sbu: "RJ North",
+      status: "In Approval",
+      current_level: 1,
+      pending_with_role: "Finance",
+      pending_with_email: "nitin.doshi@cairnindia.com",
+    };
+
+    const antasInitiator: IAppUser = {
+      id: 99,
+      name: "Antas Sharma",
+      email: "antas.sharma@cairnindia.com",
+      loginName: "antas.sharma@cairnindia.com",
+      role: "Initiator",
+      roles: ["Initiator"],
+      is_active: true,
+    };
+
+    const shivenOwner: IAppUser = {
+      id: 10,
+      name: "Shiven Pandit (Microlink)",
+      email: "shiven.pandit@cairnindia.com",
+      loginName: "shiven.pandit@cairnindia.com",
+      role: "Initiator",
+      roles: ["Initiator"],
+      is_active: true,
+    };
+
+    const rjNorthApprover: IAppUser = {
+      id: 20,
+      name: "Nitin Doshi",
+      email: "nitin.doshi@cairnindia.com",
+      loginName: "nitin.doshi@cairnindia.com",
+      role: "Approver",
+      roles: ["Approver"],
+      sbu: "RJ North",
+      sbus: ["RJ North"],
+      approval_level: 1,
+      approval_levels: [1],
+      is_active: true,
+    };
+
+    const rjSouthOnlyApprover: IAppUser = {
+      id: 21,
+      name: "South Approver",
+      email: "south.approver@cairnindia.com",
+      loginName: "south.approver@cairnindia.com",
+      role: "Approver",
+      roles: ["Approver"],
+      sbu: "RJ South",
+      sbus: ["RJ South"],
+      approval_level: 3,
+      approval_levels: [3],
+      is_active: true,
+    };
+
+    const adminUser: IAppUser = {
+      id: 1,
+      name: "Portal Admin",
+      email: "admin@cairnindia.com",
+      loginName: "admin@cairnindia.com",
+      role: "Admin",
+      roles: ["Admin"],
+      is_active: true,
+    };
+
+    // Unrelated Initiator CANNOT open #display/CER-2026-0046
+    expect(PermissionService.canViewCER(shivenProposal, antasInitiator).allowed).toBe(false);
+    // Unrelated SBU Approver CANNOT open RJ North proposal
+    expect(PermissionService.canViewCER(shivenProposal, rjSouthOnlyApprover).allowed).toBe(false);
+    // Owner, assigned SBU Approver, and Admin CAN open
+    expect(PermissionService.canViewCER(shivenProposal, shivenOwner).allowed).toBe(true);
+    expect(PermissionService.canViewCER(shivenProposal, rjNorthApprover).allowed).toBe(true);
+    expect(PermissionService.canViewCER(shivenProposal, adminUser).allowed).toBe(true);
+
+    // Draft proposal is blocked for unrelated SBU Approvers too
+    const draftProposal = { ...shivenProposal, status: "Draft" };
+    expect(PermissionService.canViewCER(draftProposal, rjNorthApprover).allowed).toBe(false);
+    expect(PermissionService.canViewCER(draftProposal, shivenOwner).allowed).toBe(true);
+  });
+
+  // WASA-SEC-02: Attachment magic-byte signature, double-extension, and MIME spoofing checks
+  test("WASA-SEC-02: Attachment validation blocks disguised executables, double extensions, and spoofed MIME types", () => {
+    // 1. Renamed Windows PE executable ("MZ" header inside Webex.pdf) must be blocked
+    const mzBytes = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00]);
+    const fakePdfSig = verifyFileMagicBytes(mzBytes, "Webex.pdf");
+    expect(fakePdfSig.isValid).toBe(false);
+    expect(fakePdfSig.reason).toBe("INVALID_SIGNATURE");
+
+    // Same check via data_url passed through validateAttachment (service upload boundary)
+    // "TVqQAAMAAAA=" decodes to [0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00] ("MZ..." Windows PE executable)
+    const fakeExeB64 = "TVqQAAMAAAA=";
+    const uploadAttempt = validateAttachment(
+      {
+        name: "Webex.pdf",
+        size: 1600000,
+        type: "application/pdf",
+        data_url: `data:application/pdf;base64,${fakeExeB64}`,
+      },
+      0,
+      []
+    );
+    expect(uploadAttempt.isValid).toBe(false);
+
+    // 2. HTML/script payload disguised as .pdf must be blocked
+    const htmlBytes = new Uint8Array(Array.from("<html><script>alert(1)</script></html>").map((c) => c.charCodeAt(0)));
+    expect(verifyFileMagicBytes(htmlBytes, "payload.pdf").isValid).toBe(false);
+
+    // 3. Double extensions & MIME spoofing must be blocked
+    expect(hasDangerousDoubleExtension("Webex.exe.pdf")).toBe(true);
+    expect(hasDangerousDoubleExtension("report.final.pdf")).toBe(false);
+    expect(validateAttachment({ name: "Webex.exe.pdf", size: 2048, type: "application/pdf" }, 0, []).isValid).toBe(false);
+    expect(validateAttachment({ name: "malware.exe", size: 2048, type: "application/pdf" }, 0, []).isValid).toBe(false);
+    expect(validateAttachment({ name: "empty.pdf", size: 0, type: "application/pdf" }, 0, []).isValid).toBe(false);
+
+    // 4. Genuine PDF signature (%PDF-1.4) passes cleanly
+    // "JVBERi0xLjQKJVZhbGlkUERG" decodes to "%PDF-1.4\n%ValidPDF"
+    const realPdfB64 = "JVBERi0xLjQKJVZhbGlkUERG";
+    const validAttempt = validateAttachment(
+      {
+        name: "CER_Justification.pdf",
+        size: 2048,
+        type: "application/pdf",
+        data_url: `data:application/pdf;base64,${realPdfB64}`,
+      },
+      0,
+      []
+    );
+    expect(validAttempt.isValid).toBe(true);
+    expect(sanitizeAttachmentFileName("..\\..\\evil/Webex.pdf")).toBe("Webex.pdf");
+  });
+
+  // WASA-SEC-03 & WASA-UX-04: Stateless XSS detection & Duration exact days accuracy
+  test("WASA-SEC-03 & WASA-UX-04: Stateless XSS detection works repeatedly and Duration uses Start/Completion dates", () => {
+    const xssPayload = "<svg onload=alert(1)>";
+    // Verify zero stateful /g lastIndex drift across consecutive checks
+    expect(containsMaliciousScript(xssPayload)).toBe(true);
+    expect(containsMaliciousScript(xssPayload)).toBe(true);
+    expect(containsMaliciousScript("<img src=x onerror=alert(1)>")).toBe(true);
+    expect(containsMaliciousScript("&lt;script&gt;alert(1)&lt;/script&gt;")).toBe(true);
+    expect(containsMaliciousScript("Capex < 10 mm and > 2 mm")).toBe(false);
+
+    // Exact Duration Days check (Start 2026-12-07 to Completion 2026-12-14 -> 7 Days)
+    expect(calculateExactDays("2026-12-07", "2026-12-14")).toBe(7);
   });
 });

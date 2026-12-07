@@ -6,7 +6,7 @@ import { ICERAttachment, ICERAttachmentManifestEntry } from "../models/Attachmen
 import { IDirectoryUser, MOCK_DIRECTORY_USERS, IUserRoleAssignment, IAdminAuditRecord, IAppUser, SbuApprovalMap } from "../models/UserModel";
 import { PermissionService } from "./PermissionService";
 import { EmailTemplateService } from "./EmailTemplateService";
-import { validateAttachment } from "../utils/attachmentValidation";
+import { validateAttachment, sanitizeAttachmentFileName } from "../utils/attachmentValidation";
 import { getCurrentFiscalYearPhasingLabels, getLocalComponents } from "../utils/dateUtils";
 import { FIXED_6_LEVEL_APPROVAL_STAGES } from "../constants";
 import {
@@ -1893,7 +1893,9 @@ export class LocalMockCERDataService implements ICERDataService {
       (p.cer_proposal_id && p.cer_proposal_id.toUpperCase() === attachment.cerprno.toUpperCase())
     );
     const targetCerId = resolved ? resolved.cerprno : attachment.cerprno;
-    const cleanOriginalName = (attachment.name || "document").replace(/^CER-\d{4}-\d{4}_(?:\d+_)?(?:[a-z0-9]+_)?/i, "").trim();
+    const cleanOriginalName = sanitizeAttachmentFileName(
+      (attachment.name || "document").replace(/^CER-\d{4}-\d{4}_(?:\d+_)?(?:[a-z0-9]+_)?/i, "").trim()
+    );
 
     const existing = await this.getAttachments(targetCerId);
     const existingSize = existing.reduce((sum, a) => sum + (a.size || 0), 0);

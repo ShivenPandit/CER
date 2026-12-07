@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { RotateCw } from "lucide-react";
+import { RotateCw, LogOut } from "lucide-react";
 import { ICERProps } from "./ICERProps";
 import { ICERProposal, IFieldChoices, DEFAULT_FIELD_CHOICES } from "../models/CERModel";
 import { IAppUser } from "../models/UserModel";
@@ -144,7 +144,7 @@ const CER: React.FC<ICERProps> = (props) => {
   });
 
   // Strict Authorization Status Gate
-  const [authStatus, setAuthStatus] = useState<"checking" | "authorized" | "unauthorized">("checking");
+  const [authStatus, setAuthStatus] = useState<"checking" | "authorized" | "unauthorized" | "logged_out">("checking");
 
   // Initialize current user from authenticated SharePoint context (starts in unverified inactive state)
   const [currentUser, setCurrentUser] = useState<IAppUser>(() => {
@@ -504,6 +504,11 @@ const CER: React.FC<ICERProps> = (props) => {
     return proposals.some((p) => PermissionService.isProposalOwner(p, currentUser));
   }, [proposals, currentUser]);
 
+  // Object-level authorized proposals (used for Proposal List, Approval History, Audit Trail; ReportsView stays unrestricted per client requirement)
+  const authorizedProposals = React.useMemo(() => {
+    return proposals.filter((p) => PermissionService.canViewCER(p, currentUser, workflowLevels).allowed);
+  }, [proposals, currentUser, workflowLevels]);
+
   // Measure actual available application height after accounting for the SharePoint host page and header
   const appRootRef = React.useRef<HTMLDivElement | null>(null);
   const [availableHeight, setAvailableHeight] = useState<number | undefined>(undefined);
@@ -598,6 +603,77 @@ const CER: React.FC<ICERProps> = (props) => {
     );
   }
 
+  const handleLogout = (): void => {
+    if (dataService.clearCache) {
+      dataService.clearCache();
+    }
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.clear();
+      }
+      if (typeof localStorage !== "undefined") {
+        Object.keys(localStorage).forEach((k) => {
+          if (k.indexOf("CER_APP") === 0) {
+            localStorage.removeItem(k);
+          }
+        });
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    const rawSiteUrl = (
+      props.newsiteUrl ||
+      props.newrelativeUrl ||
+      props.newcontext?.pageContext?.web?.absoluteUrl ||
+      ""
+    ).replace(/\/+$/, "");
+
+    const isLiveSharePoint =
+      (typeof window !== "undefined" && window.location.hostname.indexOf(".sharepoint.com") !== -1) ||
+      (Boolean(rawSiteUrl) && !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(rawSiteUrl));
+
+    if (isLiveSharePoint && typeof window !== "undefined") {
+      const baseSite =
+        rawSiteUrl && !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(rawSiteUrl)
+          ? rawSiteUrl
+          : window.location.origin;
+      window.location.href = `${baseSite}/_layouts/15/SignOut.aspx`;
+      return;
+    }
+
+    setAuthStatus("logged_out");
+  };
+
+  if (authStatus === "logged_out") {
+    return (
+      <div className="min-h-screen w-full bg-[#F8FAFC] flex flex-col items-center justify-center p-6 text-center animate-fade-in font-sans">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 shadow-elevated p-8">
+          <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 mx-auto flex items-center justify-center text-[#012964] mb-5">
+            <LogOut className="w-8 h-8" />
+          </div>
+          <h2 className="text-xl font-bold text-slate-900 tracking-tight mb-2">
+            Signed Out Successfully
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-600 mb-6 leading-relaxed">
+            Your local CER Management System session has been cleared.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== "undefined") {
+                window.location.reload();
+              }
+            }}
+            className="w-full py-2.5 px-5 rounded-xl bg-[#012964] hover:bg-[#001f4d] text-white text-sm font-bold transition-colors cursor-pointer shadow-xs"
+          >
+            Sign Back In
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (authStatus === "unauthorized") {
     return (
       <UnauthorizedAccessView
@@ -664,6 +740,7 @@ const CER: React.FC<ICERProps> = (props) => {
         canGoBack={historyStack.length > 0 || currentView !== "dashboard"}
         onSync={handleGlobalSync}
         isSyncing={isSyncing}
+        onLogout={handleLogout}
         onSelectUser={(u) => {
           setCurrentUser(u);
           if (u && u.is_active && Array.isArray(u.roles) && u.roles.length > 0) {
@@ -751,7 +828,7 @@ const CER: React.FC<ICERProps> = (props) => {
         {currentView === "my-proposals" && (
           PermissionService.canAccessView("my-proposals", currentUser, hasOwnedProposals) ? (
             <ProposalListView
-              proposals={proposals}
+              proposals={authorizedProposals}
               currentUser={currentUser}
               mode="my"
               onNavigateToCreate={() => handleNavigate("create")}
@@ -772,7 +849,7 @@ const CER: React.FC<ICERProps> = (props) => {
 
         {currentView === "all-proposals" && (
           <ProposalListView
-            proposals={proposals}
+            proposals={authorizedProposals}
             currentUser={currentUser}
             mode="my"
             onNavigateToCreate={() => handleNavigate("create")}
@@ -788,6 +865,7 @@ const CER: React.FC<ICERProps> = (props) => {
             cerProposalId={activeProposalId || ""}
             dataService={dataService}
             currentUser={currentUser}
+            workflowLevels={workflowLevels}
             onNavigateToDisplay={(cerprno) => handleNavigate("display", cerprno)}
             onNavigateToChange={(cerprno) => handleNavigate("change", cerprno)}
             onBack={handleGoBack}
@@ -818,7 +896,7 @@ const CER: React.FC<ICERProps> = (props) => {
         {currentView === "approval-history" && (
           <ApprovalHistoryView
             dataService={dataService}
-            proposals={proposals}
+            proposals={authorizedProposals}
             onNavigateToDisplay={(cerprno) => handleNavigate("display", cerprno)}
             onCancel={handleGoBack}
           />
@@ -849,6 +927,9 @@ const CER: React.FC<ICERProps> = (props) => {
         {currentView === "audit-trail" && (
           <AuditTrailView
             dataService={dataService}
+            currentUser={currentUser}
+            proposals={authorizedProposals}
+            workflowLevels={workflowLevels}
             initialProposalId={activeProposalId}
             onNavigateToDisplay={(cerprno) => handleNavigate("display", cerprno)}
             onCancel={handleGoBack}

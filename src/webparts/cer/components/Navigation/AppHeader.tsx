@@ -1,14 +1,10 @@
-import React, { useState } from "react";
+import React from "react";
 import {
   Home,
   Calendar as CalendarIcon,
-  ChevronDown,
-  ShieldCheck,
-  Building2,
-  Mail,
-  Shield,
+  LogOut,
 } from "lucide-react";
-import { IAppUser, UserRole } from "../../models/UserModel";
+import { IAppUser } from "../../models/UserModel";
 import { NavView } from "./Sidebar";
 import { UserAvatar } from "../Common/UserAvatar";
 import {
@@ -30,19 +26,16 @@ interface IAppHeaderProps {
   siteUrl?: string;
   onSync?: () => Promise<void>;
   isSyncing?: boolean;
+  onLogout?: () => void;
 }
 
 export const AppHeader: React.FC<IAppHeaderProps> = ({
   currentUser,
   currentView,
   onNavigate,
-  onSelectUser,
   siteUrl,
-  onSync,
-  isSyncing = false,
+  onLogout,
 }) => {
-  const [showUserDropdown, setShowUserDropdown] = useState(false);
-
   // Formatted date matching reference: "Tue, Oct 21, 2025"
   const formattedDate = new Date().toLocaleDateString("en-US", {
     weekday: "short",
@@ -51,27 +44,28 @@ export const AppHeader: React.FC<IAppHeaderProps> = ({
     year: "numeric",
   });
 
-  const getRoleBadgeStyle = (role: UserRole): string => {
-    switch (role) {
-      case "Admin":
-        return "bg-purple-50 text-purple-700 border-purple-200";
-      case "Approver":
-        return "bg-blue-50 text-blue-700 border-blue-200";
-      case "Finance_Audit":
-        return "bg-emerald-50 text-emerald-700 border-emerald-200";
-      case "Initiator":
-      default:
-        return "bg-slate-100 text-slate-700 border-slate-200";
+  const cleanName = currentUser.name.replace(/\s*\([^)]*\)/g, "").trim();
+
+  const handleLogoutClick = (): void => {
+    if (onLogout) {
+      onLogout();
+      return;
+    }
+    const cleanSiteUrl = (siteUrl || "").replace(/\/+$/, "");
+    const isSharePoint =
+      (typeof window !== "undefined" && window.location.hostname.indexOf(".sharepoint.com") !== -1) ||
+      (Boolean(cleanSiteUrl) && !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(cleanSiteUrl));
+
+    if (isSharePoint && typeof window !== "undefined") {
+      const baseSite =
+        cleanSiteUrl && !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(cleanSiteUrl)
+          ? cleanSiteUrl
+          : window.location.origin;
+      window.location.href = `${baseSite}/_layouts/15/SignOut.aspx`;
+    } else if (typeof window !== "undefined") {
+      window.location.reload();
     }
   };
-
-  const cleanName = currentUser.name.replace(/\s*\([^)]*\)/g, "").trim();
-  const initials = cleanName
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .substring(0, 2)
-    .toUpperCase();
 
   const isHomeActive = currentView === "dashboard";
 
@@ -143,116 +137,34 @@ export const AppHeader: React.FC<IAppHeaderProps> = ({
           {/* Separator */}
           <div className="h-3.5 sm:h-4 w-px bg-slate-200 mx-0.5 hidden lg:block" />
 
-          {/* Authenticated User Profile & Persona Switcher */}
-          <div className="relative shrink-0">
-            {showUserDropdown && (
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => setShowUserDropdown(false)}
-              />
-            )}
-
-            <button
-              onClick={() => setShowUserDropdown(!showUserDropdown)}
-              className={`relative z-50 flex items-center gap-1.5 py-0.5 pl-0.5 pr-1.5 sm:pr-2 rounded-full border transition-all text-left ${
-                showUserDropdown
-                  ? "bg-slate-100 border-slate-300 ring-2 ring-slate-200"
-                  : "bg-white hover:bg-slate-50 border-slate-200/90 shadow-2xs"
-              }`}
-              title="User Profile"
-            >
-              {/* User Profile Avatar */}
-              <UserAvatar
-                name={cleanName}
-                email={currentUser.email}
-                size="sm"
-              />
-
-              {/* User Display Name (Hidden on narrow mobile screens) */}
-              <div className="hidden sm:flex items-center gap-1.5 min-w-0">
-                <span className="text-xs sm:text-[13px] 2xl:text-[14px] font-bold text-[#0A1E38] leading-none max-w-[90px] md:max-w-[130px] lg:max-w-[180px] 2xl:max-w-[220px] truncate">
-                  {cleanName}
-                </span>
-              </div>
-
-              <ChevronDown
-                className={`w-3 h-3 text-slate-500 transition-transform duration-200 shrink-0 ${
-                  showUserDropdown ? "rotate-180 text-slate-800" : ""
-                }`}
-              />
-            </button>
-
-            {/* Real Authenticated Profile Details Dropdown */}
-            {showUserDropdown && (
-              <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-elevated border border-slate-200 p-2.5 z-50 animate-fade-in max-w-[92vw]">
-                {/* Active Profile Info */}
-                <div className="p-2.5 bg-gradient-to-br from-slate-50 to-blue-50/40 rounded-xl border border-slate-200/80 mb-2">
-                  <div className="flex items-center gap-2.5 mb-2">
-                    <UserAvatar
-                      name={cleanName}
-                      email={currentUser.email}
-                      size="md"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <p className="text-xs font-bold text-slate-900 truncate">
-                          {cleanName}
-                        </p>
-                        {/* Compact Role Badge(s) on Top */}
-                        <div className="flex items-center gap-1 shrink-0">
-                          {((currentUser.roles && currentUser.roles.length > 0
-                            ? currentUser.roles
-                            : [currentUser.role]
-                          )
-                            .filter((r) => r === "Admin" || r === "Approver")
-                          ).map((r) => (
-                            <span
-                              key={r}
-                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border flex items-center gap-1 ${getRoleBadgeStyle(
-                                r
-                              )}`}
-                            >
-                              <Shield className="w-2.5 h-2.5 shrink-0" />
-                              <span>
-                                {r === "Approver" && currentUser.approval_level
-                                  ? `Approver (L${currentUser.approval_level})`
-                                  : r.replace("_", " & ")}
-                              </span>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <p className="text-[11px] text-slate-500 truncate flex items-center gap-1 mt-0.5">
-                        <Mail className="w-3 h-3 text-slate-400 shrink-0" />
-                        <span className="truncate">{currentUser.email || "No email registered"}</span>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    {currentUser.department && (
-                      <p className="text-[11px] text-slate-600 bg-white/80 px-2 py-1 rounded-lg border border-slate-200/60 truncate flex items-center gap-1.5 font-medium">
-                        <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
-                        <span className="truncate">{currentUser.department}</span>
-                      </p>
-                    )}
-                    {currentUser.sbu && (
-                      <p className="text-[11px] text-slate-600 bg-white/80 px-2 py-1 rounded-lg border border-slate-200/60 truncate flex items-center gap-1.5 font-medium">
-                        <span>📍</span>
-                        <span className="truncate">{currentUser.sbu}</span>
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Authenticated Footer */}
-                <div className="px-2 py-1.5 bg-slate-50/80 rounded-xl text-[10px] text-slate-500 flex items-center gap-1.5 border border-slate-100">
-                  <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span className="truncate">Authenticated</span>
-                </div>
-              </div>
-            )}
+          {/* Static Authenticated User Display (non-clickable, no profile popup) */}
+          <div className="flex items-center gap-1.5 py-0.5 pl-0.5 pr-2 sm:pr-2.5 rounded-full border border-slate-200/90 bg-slate-50/70 shadow-2xs shrink-0 cursor-default">
+            <UserAvatar
+              name={cleanName}
+              email={currentUser.email}
+              size="sm"
+            />
+            <div className="hidden sm:flex items-center min-w-0">
+              <span className="text-xs sm:text-[13px] 2xl:text-[14px] font-bold text-[#0A1E38] leading-none max-w-[90px] md:max-w-[130px] lg:max-w-[180px] 2xl:max-w-[220px] truncate">
+                {cleanName}
+              </span>
+            </div>
           </div>
+
+          {/* Separator */}
+          <div className="h-3.5 sm:h-4 w-px bg-slate-200 mx-0.5 shrink-0" />
+
+          {/* Direct Logout Button */}
+          <button
+            type="button"
+            onClick={handleLogoutClick}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-[13px] font-semibold text-slate-600 hover:text-rose-700 hover:bg-rose-50 border border-slate-200/90 hover:border-rose-200 transition-all cursor-pointer shrink-0"
+            title="Logout"
+            aria-label="Logout"
+          >
+            <LogOut className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="hidden sm:inline">Logout</span>
+          </button>
         </div>
       </div>
     </header>
