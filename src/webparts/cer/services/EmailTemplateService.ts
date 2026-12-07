@@ -131,6 +131,70 @@ function renderAmountGridRows(
   return `<tr><td class="label">CER Amount:</td><td class="val">${escapeHtml(formatAmount(proposal.amount, proposal.currency))}</td></tr>`;
 }
 
+function formatPendingApproverNames(
+  proposal: Partial<ICERProposal>,
+  pendingApproverNames?: string[] | string
+): string {
+  const candidates: string[] = [];
+
+  if (Array.isArray(pendingApproverNames)) {
+    pendingApproverNames.forEach((n) => {
+      if (n) candidates.push(String(n));
+    });
+  } else if (typeof pendingApproverNames === "string" && pendingApproverNames.trim()) {
+    pendingApproverNames.split(/[;,]/).forEach((n) => {
+      if (n.trim()) candidates.push(n.trim());
+    });
+  }
+
+  if (candidates.length === 0 && proposal.pending_with_name) {
+    String(proposal.pending_with_name)
+      .split(/[;,]/)
+      .forEach((n) => {
+        if (n.trim()) candidates.push(n.trim());
+      });
+  }
+
+  const seen = new Set<string>();
+  const uniqueNames: string[] = [];
+  for (const raw of candidates) {
+    const clean = raw.trim();
+    if (!clean) continue;
+    if (/^project owner\s*\(auto-fetched/i.test(clean)) {
+      const ownerFallback = (proposal.owname || proposal.owner_email || "").trim();
+      if (ownerFallback) {
+        const key = ownerFallback.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          uniqueNames.push(ownerFallback);
+        }
+      }
+      continue;
+    }
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      uniqueNames.push(clean);
+    }
+  }
+
+  return uniqueNames.join(", ");
+}
+
+function renderPendingLevelRow(
+  levelNumber: number,
+  roleTitle: string,
+  proposal: Partial<ICERProposal>,
+  pendingApproverNames?: string[] | string
+): string {
+  const approverDisplay = formatPendingApproverNames(proposal, pendingApproverNames);
+  return `<tr><td class="label" style="vertical-align:top;">Pending Level:</td><td class="val">Level ${levelNumber} &mdash; ${escapeHtml(roleTitle)}${
+    approverDisplay
+      ? `<div style="margin-top:4px; font-size:12px; font-weight:500; color:#475569;">Approver(s): ${escapeHtml(approverDisplay)}</div>`
+      : ""
+  }</td></tr>`;
+}
+
 export class EmailTemplateService {
   /**
    * Resolves the primary recipients for proposal confirmation/update notifications (Scenarios 1b, 2b, 3b, 4, 5, 6).
@@ -210,7 +274,7 @@ export class EmailTemplateService {
   public static renderSubmissionApproverEmail(
     proposal: ICERProposal,
     roleTitle: string,
-    options?: { v1Amount?: number; currentVersionTag?: string }
+    options?: { v1Amount?: number; currentVersionTag?: string; pendingApproverNames?: string[] | string }
   ): { subject: string; body: string } {
     const cerPrId = proposal.cer_proposal_id || proposal.cerprno || "";
     const subject = `[CER Action Required] Proposal ${cerPrId} Pending Level 1 (${roleTitle}) Review`;
@@ -251,6 +315,7 @@ export class EmailTemplateService {
         <tr><td class="label">CER Proposal ID:</td><td class="val">${escapeHtml(cerPrId)}</td></tr>
         <tr><td class="label">Project Name:</td><td class="val">${escapeHtml(proposal.pr_name || "")}</td></tr>
         <tr><td class="label">CER Owner:</td><td class="val">${escapeHtml(proposal.owname || proposal.owner_email)}</td></tr>
+        ${renderPendingLevelRow(1, roleTitle, proposal, options?.pendingApproverNames)}
         <tr><td class="label">Payback/NonPayback:</td><td class="val">${escapeHtml(formatPaybackDisplay(proposal))}</td></tr>
         ${renderAmountGridRows(proposal, options)}
       </table>
@@ -269,7 +334,11 @@ export class EmailTemplateService {
   /**
    * Template 2: Submission Confirmation — Proposal Owner & Initiator
    */
-  public static renderSubmissionOwnerEmail(proposal: ICERProposal, roleTitle: string): { subject: string; body: string } {
+  public static renderSubmissionOwnerEmail(
+    proposal: ICERProposal,
+    roleTitle: string,
+    options?: { pendingApproverNames?: string[] | string }
+  ): { subject: string; body: string } {
     const cerPrId = proposal.cer_proposal_id || proposal.cerprno || "";
     const subject = `[CER Submission] Proposal ${cerPrId} Submitted for Approval`;
     const displayUrl = `${APP_PAGE_URL}#display/${encodeURIComponent(cerPrId)}`;
@@ -309,7 +378,7 @@ export class EmailTemplateService {
         <tr><td class="label">Project Name:</td><td class="val">${escapeHtml(proposal.pr_name || "")}</td></tr>
         ${renderStakeholderGridRows(proposal)}
         <tr><td class="label">Current Status:</td><td class="val">In Approval</td></tr>
-        <tr><td class="label">Pending Level:</td><td class="val">Level 1 — ${escapeHtml(roleTitle)}</td></tr>
+        ${renderPendingLevelRow(1, roleTitle, proposal, options?.pendingApproverNames)}
       </table>
 
       ${renderActionButton(displayUrl, "Track Proposal in CER Portal", "#0078D4")}
@@ -332,7 +401,7 @@ export class EmailTemplateService {
     previousRemarks: string,
     nextLevel: number,
     nextRoleTitle: string,
-    options?: { v1Amount?: number; currentVersionTag?: string }
+    options?: { v1Amount?: number; currentVersionTag?: string; pendingApproverNames?: string[] | string }
   ): { subject: string; body: string } {
     const cerPrId = proposal.cer_proposal_id || proposal.cerprno || "";
     const subject = `[CER Action Required] Proposal ${cerPrId} Pending Level ${nextLevel} (${nextRoleTitle}) Review`;
@@ -382,6 +451,7 @@ export class EmailTemplateService {
         <tr><td class="label">CER Proposal ID:</td><td class="val">${escapeHtml(cerPrId)}</td></tr>
         <tr><td class="label">Project Name:</td><td class="val">${escapeHtml(proposal.pr_name || "")}</td></tr>
         <tr><td class="label">CER Owner:</td><td class="val">${escapeHtml(proposal.owname || proposal.owner_email)}</td></tr>
+        ${renderPendingLevelRow(nextLevel, nextRoleTitle, proposal, options?.pendingApproverNames)}
         <tr><td class="label">Payback/NonPayback:</td><td class="val">${escapeHtml(formatPaybackDisplay(proposal))}</td></tr>
         ${renderAmountGridRows(proposal, options)}
       </table>
@@ -405,7 +475,8 @@ export class EmailTemplateService {
     approverName: string,
     approvedLevel: number,
     nextLevel: number,
-    nextRoleTitle: string
+    nextRoleTitle: string,
+    options?: { pendingApproverNames?: string[] | string }
   ): { subject: string; body: string } {
     const cerPrId = proposal.cer_proposal_id || proposal.cerprno || "";
     const subject = `[CER Update] Proposal ${cerPrId} Approved at Level ${approvedLevel}`;
@@ -446,7 +517,7 @@ export class EmailTemplateService {
         <tr><td class="label">Project Name:</td><td class="val">${escapeHtml(proposal.pr_name || "")}</td></tr>
         ${renderStakeholderGridRows(proposal)}
         <tr><td class="label">Approved By:</td><td class="val">${escapeHtml(approverName)} (Level ${approvedLevel})</td></tr>
-        <tr><td class="label">Now Pending:</td><td class="val">Level ${nextLevel} — ${escapeHtml(nextRoleTitle)}</td></tr>
+        ${renderPendingLevelRow(nextLevel, nextRoleTitle, proposal, options?.pendingApproverNames)}
       </table>
 
       ${renderActionButton(displayUrl, "Track Proposal in CER Portal", "#0078D4")}

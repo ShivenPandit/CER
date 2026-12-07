@@ -988,6 +988,7 @@ export class LocalMockCERDataService implements ICERDataService {
       status: proposal.status || "In Approval",
       current_level: isDraft ? 0 : 1,
       pending_with_role: isDraft ? "Draft" : (activeL1 ? activeL1.role_title : "L1 Approver"),
+      pending_with_name: isDraft ? "" : (isL1PO ? (proposal.owname || proposal.owner_email || "") : (activeL1 ? (activeL1.approver_name || "") : "")),
       pending_with_email: isDraft ? "" : (isL1PO ? (proposal.owner_email || "") : (activeL1 ? (activeL1.approver_email || "") : "")),
       ph_till_label: proposal.ph_till_label || defaultPhasing.ph_till_label,
       ph_fy_label: proposal.ph_fy_label || defaultPhasing.ph_fy_label,
@@ -1226,6 +1227,7 @@ export class LocalMockCERDataService implements ICERDataService {
       status: isDraft ? "Draft" : "In Approval",
       current_level: isDraft ? (oldProposal.current_level || 0) : 1,
       pending_with_role: isDraft ? "Draft" : (activeL1 ? activeL1.role_title : "L1 Approver"),
+      pending_with_name: isDraft ? "" : (isL1PO ? (updatedProposal.owname || updatedProposal.owner_email || "") : (activeL1 ? (activeL1.approver_name || "") : "")),
       pending_with_email: isDraft ? "" : (isL1PO ? (updatedProposal.owner_email || "") : (activeL1 ? (activeL1.approver_email || "") : "")),
       request_date: nextRequestDate,
       created_by: !isDraft ? user.name : (updatedProposal.created_by || oldProposal.created_by || user.name),
@@ -1593,6 +1595,7 @@ export class LocalMockCERDataService implements ICERDataService {
         nextLevelId = nextLevelConfig.level_id;
         proposal.current_level = nextLevelId;
         proposal.pending_with_role = nextLevelConfig.role_title;
+        proposal.pending_with_name = isNextPO ? (proposal.owname || proposal.owner_email || "") : (nextLevelConfig.approver_name || "");
         proposal.pending_with_email = isNextPO ? (proposal.owner_email || "") : (nextLevelConfig.approver_email || "");
         proposal.status = "In Approval";
         newStatus = "In Approval";

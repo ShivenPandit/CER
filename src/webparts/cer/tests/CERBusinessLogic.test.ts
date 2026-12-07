@@ -693,6 +693,91 @@ describe("CER Management System - Business Logic & Requirements Tests", () => {
     expect(e3.body).toContain("Non Payback</td>");
   });
 
+  // EMAIL-PENDING-NAMES-01: Displays single and multiple pending approver names under Pending Level across all 4 templates
+  test("EMAIL-PENDING-NAMES-01: Displays all pending approver names under Pending Level in approver and stakeholder emails", () => {
+    const proposal: any = {
+      cerprno: "CER-2026-0050",
+      cer_proposal_id: "CER-2026-0050",
+      pr_name: "Pipeline Upgrade",
+      owname: "Shiven Pandit (Microlink)",
+      owner_email: "shiven.pandit@microlink.in",
+      payable: "Payback",
+      payback_quarters: 2,
+      amount: 2000,
+      currency: "USD",
+    };
+    const multiApprovers = ["Shiven Pandit (Microlink)", "Nitin Doshi (STL Digital)", "shiven pandit (microlink)", "Nitin Doshi (STL Digital)"];
+
+    // 1. Submission Approver Email
+    const subApprover = EmailTemplateService.renderSubmissionApproverEmail(proposal, "Finance", {
+      pendingApproverNames: multiApprovers,
+    });
+    expect(subApprover.body).toContain("Dear Approver,");
+    expect(subApprover.body).toContain("Pending Level:");
+    expect(subApprover.body).toContain("Level 1 &mdash; Finance");
+    expect(subApprover.body).toContain("Approver(s): Shiven Pandit (Microlink), Nitin Doshi (STL Digital)");
+
+    // 2. Submission Owner Email
+    const subOwner = EmailTemplateService.renderSubmissionOwnerEmail(proposal, "Finance", {
+      pendingApproverNames: ["Nitin Doshi (STL Digital)", "Shiven Pandit (Microlink)"],
+    });
+    expect(subOwner.body).toContain("Pending Level:");
+    expect(subOwner.body).toContain("Level 1 &mdash; Finance");
+    expect(subOwner.body).toContain("Approver(s): Nitin Doshi (STL Digital), Shiven Pandit (Microlink)");
+
+    // 3. Stage Advancement Approver Email (L2 Project Owner)
+    const stageApprover = EmailTemplateService.renderStageAdvancementApproverEmail(
+      proposal,
+      "Nitin Doshi (STL Digital)",
+      "Looks good",
+      2,
+      "Project Owner",
+      { pendingApproverNames: ["Shiven Pandit (Microlink)"] }
+    );
+    expect(stageApprover.body).toContain("Dear Approver,");
+    expect(stageApprover.body).toContain("Pending Level:");
+    expect(stageApprover.body).toContain("Level 2 &mdash; Project Owner");
+    expect(stageApprover.body).toContain("Approver(s): Shiven Pandit (Microlink)");
+
+    // 4. Stage Advancement Owner Email (standardized Pending Level label replacing Now Pending)
+    const stageOwner = EmailTemplateService.renderStageAdvancementOwnerEmail(
+      proposal,
+      "Shiven Pandit (Microlink)",
+      2,
+      3,
+      "BU CFO",
+      { pendingApproverNames: ["Rajesh Ghawali"] }
+    );
+    expect(stageOwner.body).not.toContain("Now Pending:");
+    expect(stageOwner.body).toContain("Pending Level:");
+    expect(stageOwner.body).toContain("Level 3 &mdash; BU CFO");
+    expect(stageOwner.body).toContain("Approver(s): Rajesh Ghawali");
+  });
+
+  // EMAIL-PENDING-NAMES-02: Falls back to proposal.pending_with_name and substitutes owner when placeholder is present
+  test("EMAIL-PENDING-NAMES-02: Falls back to proposal.pending_with_name and replaces Project Owner placeholder with CER Owner", () => {
+    const proposalWithNames: any = {
+      cerprno: "CER-2026-0051",
+      cer_proposal_id: "CER-2026-0051",
+      pr_name: "Compressor Revamp",
+      owname: "Arun Kulkarni",
+      owner_email: "arun.kulkarni@vedanta.co.in",
+      pending_with_name: "Rajesh Ghawali, Palak Gandhi",
+    };
+    const emailFallback = EmailTemplateService.renderSubmissionOwnerEmail(proposalWithNames, "Finance");
+    expect(emailFallback.body).toContain("Approver(s): Rajesh Ghawali, Palak Gandhi");
+
+    const poPlaceholderEmail = EmailTemplateService.renderStageAdvancementOwnerEmail(
+      { ...proposalWithNames, pending_with_name: "Project Owner (Auto-fetched from CER Proposal)" },
+      "Finance User",
+      1,
+      2,
+      "Project Owner"
+    );
+    expect(poPlaceholderEmail.body).not.toContain("Auto-fetched");
+    expect(poPlaceholderEmail.body).toContain("Approver(s): Arun Kulkarni");
+  });
+
   // PAYBACK-01: Payback Period (Quarters) is optional on submission
   test("PAYBACK-01: Payback Period (Quarters) is optional and does not trigger error on submission when omitted", () => {
     const validProposal: any = {

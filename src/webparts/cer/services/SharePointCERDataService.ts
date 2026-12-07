@@ -1403,6 +1403,7 @@ export class SharePointCERDataService implements ICERDataService {
       let resolvedId: number | null = null;
       let resolvedEmail = (app.user_email || "").trim();
       let resolvedLogin = (app.login_name || "").trim();
+      let resolvedName = (app.user_name || "").trim();
 
       // Validate an existing ID against the actual SharePoint user identity via resolveUserById
       if (app.user_id && typeof app.user_id === "number" && app.user_id > 0) {
@@ -1416,6 +1417,7 @@ export class SharePointCERDataService implements ICERDataService {
             resolvedId = verifiedUser.Id;
             if (!resolvedEmail && verifiedUser.Email) resolvedEmail = verifiedUser.Email;
             if (!resolvedLogin && verifiedUser.LoginName) resolvedLogin = verifiedUser.LoginName;
+            if (!resolvedName && verifiedUser.Title) resolvedName = verifiedUser.Title;
           }
         } catch {
           // If resolveUserById fails or isn't verified, fall through to ensureUser
@@ -1436,6 +1438,7 @@ export class SharePointCERDataService implements ICERDataService {
               resolvedId = ensured.Id;
               if (!resolvedEmail && ensured.Email) resolvedEmail = ensured.Email;
               if (!resolvedLogin && ensured.LoginName) resolvedLogin = ensured.LoginName;
+              if (!resolvedName && ensured.Title) resolvedName = ensured.Title;
             }
           } catch (ensureErr: any) {
             console.error(`[SharePointCERDataService] Failed to resolve approver '${app.user_name || identityToResolve}' via ensureUser:`, ensureErr);
@@ -1457,8 +1460,9 @@ export class SharePointCERDataService implements ICERDataService {
       if (effectiveEmail && resolvedEmails.indexOf(effectiveEmail) === -1) {
         resolvedEmails.push(effectiveEmail);
       }
-      if (app.user_name && approverNames.indexOf(app.user_name) === -1) {
-        approverNames.push(app.user_name);
+      const effectiveName = resolvedName || effectiveEmail;
+      if (effectiveName && approverNames.indexOf(effectiveName) === -1) {
+        approverNames.push(effectiveName);
       }
     }
 
@@ -1473,8 +1477,13 @@ export class SharePointCERDataService implements ICERDataService {
             em
           );
           if (ensured && ensured.Id > 0) {
-            if (userIds.indexOf(ensured.Id) === -1) {
+            const isNewUserId = userIds.indexOf(ensured.Id) === -1;
+            if (isNewUserId) {
               userIds.push(ensured.Id);
+              const extraName = (ensured.Title || ensured.Email || em).trim();
+              if (extraName && approverNames.indexOf(extraName) === -1) {
+                approverNames.push(extraName);
+              }
             }
             const cleanEm = (ensured.Email || em).trim();
             if (cleanEm && resolvedEmails.indexOf(cleanEm) === -1) {
@@ -1575,12 +1584,14 @@ export class SharePointCERDataService implements ICERDataService {
 
     let pendingSpUserIds: number[] = [];
     let pendingEmailsList: string[] = [];
+    let pendingNamesList: string[] = [];
 
     if (!isDraft) {
       if (isL1PO) {
         if (ownerSpUserId) {
           pendingSpUserIds = [ownerSpUserId];
           pendingEmailsList = [newProposal.owner_email || ""];
+          pendingNamesList = [newProposal.owname || newProposal.owner_email || ""].filter(Boolean);
         } else {
           throw new Error(`Cannot route to Project Owner: Proposal Owner Email ('${newProposal.owner_email || ""}') is missing or invalid.`);
         }
@@ -1598,6 +1609,10 @@ export class SharePointCERDataService implements ICERDataService {
         }
         pendingSpUserIds = resolved.userIds;
         pendingEmailsList = resolved.resolvedEmails;
+        pendingNamesList = resolved.approverNames;
+      }
+      if (pendingNamesList.length > 0) {
+        newProposal.pending_with_name = pendingNamesList.join(", ");
       }
     }
 
@@ -1711,7 +1726,9 @@ export class SharePointCERDataService implements ICERDataService {
         const notificationPromises: Promise<void>[] = [];
 
         if (approverEmails) {
-          const approverEmailData = EmailTemplateService.renderSubmissionApproverEmail(newProposal, l1Role);
+          const approverEmailData = EmailTemplateService.renderSubmissionApproverEmail(newProposal, l1Role, {
+            pendingApproverNames: pendingNamesList,
+          });
           notificationPromises.push(
             this._triggerEmailNotification({
               cerPrId,
@@ -1725,7 +1742,9 @@ export class SharePointCERDataService implements ICERDataService {
         }
         const stakeholderRecipients = EmailTemplateService.resolveStakeholderEmails(newProposal);
         if (stakeholderRecipients) {
-          const ownerEmailData = EmailTemplateService.renderSubmissionOwnerEmail(newProposal, l1Role);
+          const ownerEmailData = EmailTemplateService.renderSubmissionOwnerEmail(newProposal, l1Role, {
+            pendingApproverNames: pendingNamesList,
+          });
           notificationPromises.push(
             this._triggerEmailNotification({
               cerPrId,
@@ -1808,7 +1827,9 @@ export class SharePointCERDataService implements ICERDataService {
       const notificationPromises: Promise<void>[] = [];
 
       if (approverEmails) {
-        const approverEmailData = EmailTemplateService.renderSubmissionApproverEmail(newProposal, l1Role);
+        const approverEmailData = EmailTemplateService.renderSubmissionApproverEmail(newProposal, l1Role, {
+          pendingApproverNames: pendingNamesList,
+        });
         notificationPromises.push(
           this._triggerEmailNotification({
             cerPrId,
@@ -1822,7 +1843,9 @@ export class SharePointCERDataService implements ICERDataService {
       }
       const stakeholderRecipients = EmailTemplateService.resolveStakeholderEmails(newProposal);
       if (stakeholderRecipients) {
-        const ownerEmailData = EmailTemplateService.renderSubmissionOwnerEmail(newProposal, l1Role);
+        const ownerEmailData = EmailTemplateService.renderSubmissionOwnerEmail(newProposal, l1Role, {
+          pendingApproverNames: pendingNamesList,
+        });
         notificationPromises.push(
           this._triggerEmailNotification({
             cerPrId,
@@ -2157,6 +2180,7 @@ export class SharePointCERDataService implements ICERDataService {
 
     let pendingSpUserIds: number[] = [];
     let pendingEmailsList: string[] = [];
+    let pendingNamesList: string[] = [];
 
     if (nextStatus === "In Approval") {
       const activeLevels = await this.getWorkflowLevels(cleanProposal.sbu);
@@ -2167,6 +2191,7 @@ export class SharePointCERDataService implements ICERDataService {
         if (ownerSpUserId) {
           pendingSpUserIds = [ownerSpUserId];
           pendingEmailsList = [updatedProposal.owner_email || ""];
+          pendingNamesList = [updatedProposal.owname || updatedProposal.owner_email || ""].filter(Boolean);
         } else {
           throw new Error(`Cannot route to Project Owner: Proposal Owner Email ('${updatedProposal.owner_email || ""}') is missing or invalid.`);
         }
@@ -2184,6 +2209,10 @@ export class SharePointCERDataService implements ICERDataService {
         }
         pendingSpUserIds = resolved.userIds;
         pendingEmailsList = resolved.resolvedEmails;
+        pendingNamesList = resolved.approverNames;
+      }
+      if (pendingNamesList.length > 0) {
+        updatedProposal.pending_with_name = pendingNamesList.join(", ");
       }
     }
 
@@ -2277,7 +2306,7 @@ export class SharePointCERDataService implements ICERDataService {
         const approverEmailData = EmailTemplateService.renderSubmissionApproverEmail(
           updatedProposal,
           l1Role,
-          { v1Amount }
+          { v1Amount, pendingApproverNames: pendingNamesList }
         );
         await this._triggerEmailNotification({
           cerPrId,
@@ -2290,7 +2319,9 @@ export class SharePointCERDataService implements ICERDataService {
       }
       const stakeholderRecipients = EmailTemplateService.resolveStakeholderEmails(updatedProposal, user.email);
       if (stakeholderRecipients) {
-        const ownerEmailData = EmailTemplateService.renderSubmissionOwnerEmail(updatedProposal, l1Role);
+        const ownerEmailData = EmailTemplateService.renderSubmissionOwnerEmail(updatedProposal, l1Role, {
+          pendingApproverNames: pendingNamesList,
+        });
         await this._triggerEmailNotification({
           cerPrId,
           scenario: "Resubmission_Confirmation",
@@ -3727,6 +3758,7 @@ export class SharePointCERDataService implements ICERDataService {
 
         let nextPendingUserIds: number[] = [];
         let nextEmailsList: string[] = [];
+        let nextNamesList: string[] = [];
         const decision = params.decision;
 
         if (decision === "APPROVED") {
@@ -3753,6 +3785,7 @@ export class SharePointCERDataService implements ICERDataService {
               }
               nextPendingUserIds = [ownerId];
               nextEmailsList = [existingProposal.owner_email || ""];
+              nextNamesList = [existingProposal.owname || existingProposal.owner_email || ""].filter(Boolean);
             } else {
               const levelApprovers = nextLevelConfig.approvers || [];
               if (levelApprovers.length > 0 || nextEmail) {
@@ -3764,17 +3797,22 @@ export class SharePointCERDataService implements ICERDataService {
                 if (resolved.userIds.length > 0) {
                   nextPendingUserIds = resolved.userIds;
                   nextEmailsList = resolved.resolvedEmails;
+                  nextNamesList = resolved.approverNames;
                 }
               } else {
                 console.warn(
                   `[SharePointCERDataService] No active approvers configured in CERRoleMatrix for next stage Level ${nextLevel} (${nextLevelConfig.role_title}). Advancing workflow pending assignment.`
                 );
               }
+              if (nextNamesList.length === 0 && levelApprovers.length > 0) {
+                nextNamesList = levelApprovers.map((a) => (a.user_name || a.user_email || "").trim()).filter(Boolean);
+              }
             }
           } else {
             // Final approval reached
             nextPendingUserIds = [];
             nextEmailsList = [];
+            nextNamesList = [];
           }
         } else if (decision === "REJECTED") {
           nextPendingUserIds = [];
@@ -3966,7 +4004,7 @@ export class SharePointCERDataService implements ICERDataService {
               params.comments,
               nextLevel,
               nextRole,
-              { v1Amount }
+              { v1Amount, pendingApproverNames: nextNamesList }
             );
             notificationsToQueue.push({
               cerPrId,
@@ -3985,7 +4023,8 @@ export class SharePointCERDataService implements ICERDataService {
               params.approver_name,
               params.level_id,
               nextLevel,
-              nextRole
+              nextRole,
+              { pendingApproverNames: nextNamesList }
             );
             notificationsToQueue.push({
               cerPrId,
