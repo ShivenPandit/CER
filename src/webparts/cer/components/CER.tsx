@@ -8,6 +8,16 @@ import { DataServiceFactory } from "../services/DataServiceFactory";
 import { ICERDataService } from "../services/ICERDataService";
 import { AuthService } from "../services/AuthService";
 import { PermissionService } from "../services/PermissionService";
+import {
+  CER_STORAGE_SIGNOUT_KEY,
+  buildSharePointSignOutUrl,
+  clearSignedOutMarkerOnFreshNavigation,
+  getNavigationType,
+  hasWindowSignedOutMarker,
+  isSharePointSessionEnvironment,
+  markClientSignedOut,
+  shouldLockRestoredSession,
+} from "../utils/sessionGuard";
 
 // Navigation
 import { NavView } from "./Navigation/Sidebar";
@@ -143,8 +153,30 @@ const CER: React.FC<ICERProps> = (props) => {
     return initialRoute.view;
   });
 
-  // Strict Authorization Status Gate
-  const [authStatus, setAuthStatus] = useState<"checking" | "authorized" | "unauthorized" | "logged_out">("checking");
+  const logoutInitiatedRef = React.useRef<boolean>(false);
+
+  const rawSiteUrl = React.useMemo(() => {
+    return (
+      props.newsiteUrl ||
+      props.newrelativeUrl ||
+      props.newcontext?.pageContext?.web?.absoluteUrl ||
+      ""
+    ).replace(/\/+$/, "");
+  }, [props.newsiteUrl, props.newrelativeUrl, props.newcontext]);
+
+  const isLiveSharePoint = React.useMemo(() => {
+    return isSharePointSessionEnvironment(rawSiteUrl);
+  }, [rawSiteUrl]);
+
+  const isBackForwardSignedOut = React.useMemo(() => {
+    if (typeof window === "undefined") return false;
+    return getNavigationType() === "back_forward" && hasWindowSignedOutMarker();
+  }, []);
+
+  // Strict Authorization Status Gate (starts locked if restored via Back button after Logout)
+  const [authStatus, setAuthStatus] = useState<"checking" | "authorized" | "unauthorized" | "logged_out">(() =>
+    isBackForwardSignedOut ? "logged_out" : "checking"
+  );
 
   // Initialize current user from authenticated SharePoint context (starts in unverified inactive state)
   const [currentUser, setCurrentUser] = useState<IAppUser>(() => {
@@ -166,6 +198,9 @@ const CER: React.FC<ICERProps> = (props) => {
 
   // Resolve user's actual roles from CERRoleMatrix
   useEffect(() => {
+    if (isBackForwardSignedOut || logoutInitiatedRef.current || hasWindowSignedOutMarker()) {
+      return;
+    }
     let isMounted = true;
     const resolveSecurityContext = async () => {
       try {
@@ -241,12 +276,130 @@ const CER: React.FC<ICERProps> = (props) => {
   };
 
   useEffect(() => {
+    if (isBackForwardSignedOut || logoutInitiatedRef.current || hasWindowSignedOutMarker()) {
+      return;
+    }
     loadInitialData().catch((e) => console.error(e));
   }, []);
+
+  const lockAndForceReauth = React.useCallback(
+    (autoReloadOnSharePoint: boolean = true): void => {
+      logoutInitiatedRef.current = true;
+      markClientSignedOut();
+      if (dataService.clearCache) {
+        dataService.clearCache();
+      }
+      setProposals([]);
+      setWorkflowLevels([]);
+      setIsUserManualOpen(false);
+      setAuthStatus("logged_out");
+
+      if (autoReloadOnSharePoint && isLiveSharePoint && typeof window !== "undefined") {
+        window.location.reload();
+      }
+    },
+    [dataService, isLiveSharePoint]
+  );
+
+  const verifyLiveSharePointSession = React.useCallback(async (): Promise<void> => {
+    if (!isLiveSharePoint || typeof window === "undefined" || typeof fetch !== "function") {
+      return;
+    }
+    const baseSite =
+      rawSiteUrl && !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(rawSiteUrl)
+        ? rawSiteUrl
+        : window.location.origin;
+    try {
+      const res = await fetch(`${baseSite}/_api/web/currentuser?$select=Id&_ts=${Date.now()}`, {
+        method: "GET",
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "manual",
+        headers: {
+          Accept: "application/json;odata=nometadata",
+        },
+      });
+      if (res.type === "opaqueredirect" || res.status === 401 || res.status === 403 || !res.ok) {
+        lockAndForceReauth(true);
+      }
+    } catch {
+      // Network/CORS redirect failure on expired FedAuth session -> lock & force re-auth
+      lockAndForceReauth(true);
+    }
+  }, [isLiveSharePoint, rawSiteUrl, lockAndForceReauth]);
+
+  // Mount & Global Session Guards: defeat browser bfcache, Back button, and multi-tab logout bypasses
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    if (isBackForwardSignedOut) {
+      lockAndForceReauth(true);
+      return;
+    }
+
+    // Normal forward load ("navigate" or "reload") clears prior logout markers
+    clearSignedOutMarkerOnFreshNavigation();
+
+    const handlePageShow = (e: PageTransitionEvent): void => {
+      const decision = shouldLockRestoredSession({
+        isPersisted: Boolean(e.persisted),
+        navType: getNavigationType(),
+        logoutInitiated: logoutInitiatedRef.current,
+        windowName: window.name,
+      });
+
+      if (decision.mustLockImmediately) {
+        lockAndForceReauth(true);
+        return;
+      }
+
+      if (decision.shouldVerifyLiveSession && isLiveSharePoint) {
+        void verifyLiveSharePointSession();
+      }
+    };
+
+    const handlePopState = (): void => {
+      if (logoutInitiatedRef.current || hasWindowSignedOutMarker()) {
+        lockAndForceReauth(true);
+      }
+    };
+
+    const handleStorageSync = (e: StorageEvent): void => {
+      if (e.key === CER_STORAGE_SIGNOUT_KEY && e.newValue) {
+        lockAndForceReauth(document.visibilityState === "visible");
+      }
+    };
+
+    const handleVisibilitySessionCheck = (): void => {
+      if (document.visibilityState === "visible") {
+        if (logoutInitiatedRef.current || hasWindowSignedOutMarker()) {
+          lockAndForceReauth(true);
+        } else if (isLiveSharePoint) {
+          void verifyLiveSharePointSession();
+        }
+      }
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    window.addEventListener("popstate", handlePopState);
+    window.addEventListener("storage", handleStorageSync);
+    document.addEventListener("visibilitychange", handleVisibilitySessionCheck);
+
+    return () => {
+      window.removeEventListener("pageshow", handlePageShow);
+      window.removeEventListener("popstate", handlePopState);
+      window.removeEventListener("storage", handleStorageSync);
+      document.removeEventListener("visibilitychange", handleVisibilitySessionCheck);
+    };
+  }, [isBackForwardSignedOut, isLiveSharePoint, lockAndForceReauth, verifyLiveSharePointSession]);
 
   // Listen to browser hash changes (Back / Forward button, manual URL changes)
   useEffect(() => {
     const handleHashChange = () => {
+      if (logoutInitiatedRef.current || hasWindowSignedOutMarker()) {
+        lockAndForceReauth(true);
+        return;
+      }
       const route = parseHash();
       setCurrentView(route.view);
       setActiveProposalId(route.proposalId);
@@ -336,6 +489,9 @@ const CER: React.FC<ICERProps> = (props) => {
   useEffect(() => {
     let lastSync = Date.now();
     const handleAutoRevalidate = () => {
+      if (logoutInitiatedRef.current || hasWindowSignedOutMarker()) {
+        return;
+      }
       if (document.visibilityState === "visible") {
         const now = Date.now();
         // 60-second throttle prevents redundant network bursts when switching tabs frequently
@@ -351,6 +507,9 @@ const CER: React.FC<ICERProps> = (props) => {
 
     // 120s Heartbeat silent background check
     const interval = setInterval(() => {
+      if (logoutInitiatedRef.current || hasWindowSignedOutMarker()) {
+        return;
+      }
       if (document.visibilityState === "visible" && currentView !== "create" && currentView !== "change") {
         lastSync = Date.now();
         handleRefreshProposals(false).catch((e) => console.error(e));
@@ -604,6 +763,8 @@ const CER: React.FC<ICERProps> = (props) => {
   }
 
   const handleLogout = (): void => {
+    logoutInitiatedRef.current = true;
+
     if (dataService.clearCache) {
       dataService.clearCache();
     }
@@ -622,27 +783,37 @@ const CER: React.FC<ICERProps> = (props) => {
       // ignore storage errors
     }
 
-    const rawSiteUrl = (
-      props.newsiteUrl ||
-      props.newrelativeUrl ||
-      props.newcontext?.pageContext?.web?.absoluteUrl ||
-      ""
-    ).replace(/\/+$/, "");
+    markClientSignedOut();
 
-    const isLiveSharePoint =
-      (typeof window !== "undefined" && window.location.hostname.indexOf(".sharepoint.com") !== -1) ||
-      (Boolean(rawSiteUrl) && !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(rawSiteUrl));
+    // Immediately wipe all sensitive React state before redirect so bfcache cannot snapshot live proposals
+    setProposals([]);
+    setWorkflowLevels([]);
+    setIsUserManualOpen(false);
+    setAuthStatus("logged_out");
 
     if (isLiveSharePoint && typeof window !== "undefined") {
-      const baseSite =
-        rawSiteUrl && !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(rawSiteUrl)
-          ? rawSiteUrl
-          : window.location.origin;
-      window.location.href = `${baseSite}/_layouts/15/SignOut.aspx`;
-      return;
-    }
+      try {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      } catch {
+        // ignore history error
+      }
 
-    setAuthStatus("logged_out");
+      const signOutUrl = buildSharePointSignOutUrl(rawSiteUrl, window.location.origin);
+      let redirected = false;
+      const executeRedirect = (): void => {
+        if (redirected) return;
+        redirected = true;
+        window.location.replace(signOutUrl);
+      };
+
+      // Allow 1 animation frame so the signed-out DOM commits prior to bfcache snapshotting
+      if (typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(() => {
+          setTimeout(executeRedirect, 0);
+        });
+      }
+      setTimeout(executeRedirect, 80);
+    }
   };
 
   if (authStatus === "logged_out") {
@@ -650,25 +821,35 @@ const CER: React.FC<ICERProps> = (props) => {
       <div className="min-h-screen w-full bg-[#F8FAFC] flex flex-col items-center justify-center p-6 text-center animate-fade-in font-sans">
         <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 shadow-elevated p-8">
           <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 mx-auto flex items-center justify-center text-[#012964] mb-5">
-            <LogOut className="w-8 h-8" />
+            {isLiveSharePoint ? (
+              <RotateCw className="w-8 h-8 animate-spin" />
+            ) : (
+              <LogOut className="w-8 h-8" />
+            )}
           </div>
           <h2 className="text-xl font-bold text-slate-900 tracking-tight mb-2">
-            Signed Out Successfully
+            {isLiveSharePoint ? "Signing Out..." : "Signed Out Successfully"}
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 mb-6 leading-relaxed">
-            Your local CER Management System session has been cleared.
+            {isLiveSharePoint
+              ? "Your CER session has been cleared. Redirecting to Microsoft Sign-In..."
+              : "Your local CER Management System session has been cleared."}
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              if (typeof window !== "undefined") {
-                window.location.reload();
-              }
-            }}
-            className="w-full py-2.5 px-5 rounded-xl bg-[#012964] hover:bg-[#001f4d] text-white text-sm font-bold transition-colors cursor-pointer shadow-xs"
-          >
-            Sign Back In
-          </button>
+          {!isLiveSharePoint && (
+            <button
+              type="button"
+              onClick={() => {
+                logoutInitiatedRef.current = false;
+                clearSignedOutMarkerOnFreshNavigation("navigate");
+                if (typeof window !== "undefined") {
+                  window.location.reload();
+                }
+              }}
+              className="w-full py-2.5 px-5 rounded-xl bg-[#012964] hover:bg-[#001f4d] text-white text-sm font-bold transition-colors cursor-pointer shadow-xs"
+            >
+              Sign Back In
+            </button>
+          )}
         </div>
       </div>
     );

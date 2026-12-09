@@ -9,6 +9,16 @@ import { IWorkflowLevel } from "../models/WorkflowModel";
 import { formatUserFriendlySharePointError, normalizeUserLogon, containsMaliciousScript } from "../utils/sanitizationUtils";
 import { validateAttachment, verifyFileMagicBytes, hasDangerousDoubleExtension, sanitizeAttachmentFileName } from "../utils/attachmentValidation";
 import { calculateExactDays } from "../utils/dateUtils";
+import {
+  CER_WINDOW_SIGNOUT_FLAG,
+  CER_STORAGE_SIGNOUT_KEY,
+  buildSharePointSignOutUrl,
+  clearSignedOutMarkerOnFreshNavigation,
+  hasWindowSignedOutMarker,
+  isSharePointSessionEnvironment,
+  markClientSignedOut,
+  shouldLockRestoredSession,
+} from "../utils/sessionGuard";
 import { PermissionService } from "../services/PermissionService";
 import { IAppUser } from "../models/UserModel";
 import {
@@ -2263,5 +2273,61 @@ describe("CER Management System - Business Logic & Requirements Tests", () => {
 
     // Exact Duration Days check (Start 2026-12-07 to Completion 2026-12-14 -> 7 Days)
     expect(calculateExactDays("2026-12-07", "2026-12-14")).toBe(7);
+  });
+
+  // LOGOUT-BFCACHE-01: Browser Back-Forward Cache & Cross-Tab Logout Guards
+  test("LOGOUT-BFCACHE-01: Logout markers block Back/bfcache restore while allowing fresh forward re-login", () => {
+    const fakeWin = { name: "" };
+    const store: Record<string, string> = {};
+    const fakeStorage = {
+      setItem: (k: string, v: string) => {
+        store[k] = v;
+      },
+      removeItem: (k: string) => {
+        delete store[k];
+      },
+    };
+
+    markClientSignedOut(fakeWin, fakeStorage);
+    expect(fakeWin.name).toBe(CER_WINDOW_SIGNOUT_FLAG);
+    expect(Boolean(store[CER_STORAGE_SIGNOUT_KEY])).toBe(true);
+    expect(hasWindowSignedOutMarker(fakeWin)).toBe(true);
+
+    // Back/forward navigation after Logout MUST lock immediately AND re-verify
+    const bfDecision = shouldLockRestoredSession({
+      isPersisted: true,
+      navType: "back_forward",
+      logoutInitiated: false,
+      windowName: fakeWin.name,
+    });
+    expect(bfDecision.mustLockImmediately).toBe(true);
+    expect(bfDecision.shouldVerifyLiveSession).toBe(true);
+
+    // Clearing markers must NOT run on "back_forward" navigation
+    clearSignedOutMarkerOnFreshNavigation("back_forward", fakeWin, fakeStorage);
+    expect(fakeWin.name).toBe(CER_WINDOW_SIGNOUT_FLAG);
+
+    // Genuine forward re-login ("navigate") clears markers cleanly
+    clearSignedOutMarkerOnFreshNavigation("navigate", fakeWin, fakeStorage);
+    expect(fakeWin.name).toBe("");
+    expect(store[CER_STORAGE_SIGNOUT_KEY]).toBeUndefined();
+
+    // Even without sign-out marker, any bfcache restore triggers live session verification
+    const plainPersisted = shouldLockRestoredSession({
+      isPersisted: true,
+      navType: "navigate",
+      logoutInitiated: false,
+      windowName: "",
+    });
+    expect(plainPersisted.mustLockImmediately).toBe(false);
+    expect(plainPersisted.shouldVerifyLiveSession).toBe(true);
+
+    // SharePoint SignOut URL & environment helpers
+    expect(isSharePointSessionEnvironment("https://vedanta.sharepoint.com/sites/CERManagementSystemUAT", "localhost")).toBe(true);
+    expect(isSharePointSessionEnvironment("", "vedanta.sharepoint.com")).toBe(true);
+    expect(isSharePointSessionEnvironment("http://localhost:4321", "localhost")).toBe(false);
+    expect(
+      buildSharePointSignOutUrl("https://vedanta.sharepoint.com/sites/CERManagementSystemUAT/", "https://vedanta.sharepoint.com")
+    ).toBe("https://vedanta.sharepoint.com/sites/CERManagementSystemUAT/_layouts/15/SignOut.aspx");
   });
 });
