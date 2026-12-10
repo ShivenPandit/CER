@@ -21,16 +21,6 @@ SharePoint Framework (SPFx) web part for managing capital expenditure proposals,
 
 ---
 
-## Documentation
-
-| Guide | Purpose |
-| --- | --- |
-| [Project Details](docs/PROJECT_DETAILS.md) | Architecture, service abstractions, RBAC governance, and SharePoint security hardening notes |
-| [SharePoint Lists & Columns Setup](docs/SHAREPOINT_LISTS_AND_COLUMNS_SETUP.md) | Complete schema reference for all 7 SharePoint lists/libraries (`CERProposals`, `CERProposalsHistory`, `CERApprovalDecisions`, `CERAttachments`, `CERRoleMatrix`, `CERMailTrigger`, `SBUMaster`) |
-| [Power Automate Email Integration](docs/POWER_AUTOMATE_EMAIL_INTEGRATION_GUIDE.md) | Flow setup guide for dispatching queued `CERMailTrigger` email notifications |
-
----
-
 ## Local Setup & Commands
 
 ### Prerequisites
