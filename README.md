@@ -1,105 +1,97 @@
 # Capital Expenditure Request (CER) Management System
 
-**Enterprise Capital Expenditure Lifecycle & Multi-Tier Approval Workflow Engine**  
-*Engineered for Vedanta Limited / Cairn Oil & Gas*
+SharePoint Framework (SPFx) web part for managing capital expenditure proposals, multi-level SBU approvals, audit history, and financial reporting for **Vedanta Limited / Cairn Oil & Gas**.
 
 ---
 
-## 🌟 Executive Overview
+## What It Does
 
-The **Capital Expenditure Request (CER) Management System** is an enterprise-grade business application developed using the Microsoft SharePoint Framework (SPFx). It manages the end-to-end lifecycle of capital expenditure proposals across multiple Strategic Business Units (SBUs) such as RJ North, RJ South, CBOS, and RAVA.
-
-The application features a clean, feature-oriented modular architecture modeled after enterprise SPFx standards, offering full offline workbench testing alongside native SharePoint Online REST API integration.
-
-### Core Capabilities
-
-- **Structured Proposal Intake**: Multi-step wizard covering Project Scope, Cost Breakdown, Budget Line & JV Partner allocations, Payback & IRR metrics, 3-period Indian FY Phasing, and file attachments.
-- **7-Level SBU Approval Matrix**: Dynamic workflow engine with SBU-specific routing, automatic Project Owner derivation, rejection & resubmission handling, and automated email notifications.
-- **Segregation of Duties**: Enforces financial governance rules preventing proposal creators from self-approving.
-- **Audit Trail & Remarks Versioning**: Field-level change comparator capturing before/after deltas and multi-round remarks revision history.
-- **Executive Reporting & Downloads**: High-fidelity vector PDF generation (`jspdf`) and formula-injection-safe Excel exports (`xlsx`).
-
----
-
-## 📚 Technical Documentation
-
-Comprehensive architectural and developer guides are available in the [`docs/`](file:///D:/Git/CER/docs) directory:
-
-| Document | Description |
-|---|---|
-| [PROJECT_OVERVIEW.md](file:///D:/Git/CER/docs/PROJECT_OVERVIEW.md) | High-level system overview, technology stack, and architectural layers. |
-| [FOLDER_STRUCTURE.md](file:///D:/Git/CER/docs/FOLDER_STRUCTURE.md) | Complete directory tree and "Where to make changes" quick reference. |
-| [APPLICATION_FLOW.md](file:///D:/Git/CER/docs/APPLICATION_FLOW.md) | Application lifecycle, URL hash routing matrix, and data flow. |
-| [APPROVAL_WORKFLOW.md](file:///D:/Git/CER/docs/APPROVAL_WORKFLOW.md) | 7-level hierarchy, SBU-specific sequential routing, and dynamic Project Owner auto-fetch. |
-| [DEVELOPER_GUIDE.md](file:///D:/Git/CER/docs/DEVELOPER_GUIDE.md) | Local environment setup, running tests, production building, and troubleshooting. |
-| [REQUIREMENTS_TRACEABILITY.md](file:///D:/Git/CER/docs/REQUIREMENTS_TRACEABILITY.md) | Detailed traceability mapping for all functional and business rules. |
-| [SHAREPOINT_LISTS_AND_COLUMNS_SETUP.md](file:///D:/Git/CER/docs/SHAREPOINT_LISTS_AND_COLUMNS_SETUP.md) | Complete SharePoint Online lists, libraries, and column specifications. |
-| [CODE_RESTRUCTURE_REPORT.md](file:///D:/Git/CER/docs/CODE_RESTRUCTURE_REPORT.md) | Comprehensive refactoring report and verification results. |
+- **Proposal Intake & Revisions (`#create`, `#change`):** Structured CER form covering project details, financial metrics, 3-period Indian FY phasing (Production / Capex / Opex), cost breakdown, corporate budget, joint venture splits, remarks, and supporting attachments. Editing an approved proposal archives the prior snapshot to `CERProposalsHistory` and restarts the approval cycle cleanly.
+- **6-Level SBU Approval Workflow:** Sequential sign-off across:
+  1. `L1` — Finance
+  2. `L2` — Project Owner (automatically routed to the proposal's CER Owner)
+  3. `L3` — BU CFO
+  4. `L4` — BU Director
+  5. `L5` — VOGL CFO
+  6. `L6` — VOGL CEO
+- **SBU-Isolated Role Matrix (`CERRoleMatrix`):** Stores one unique SharePoint record per employee, with independent approval tiers per SBU managed via JSON in `sbuApprovalMap`.
+- **Dynamic SBU Registry (`SBUMaster`):** Administrators can add new SBUs directly from the Admin Console (`+ Add SBU`), automatically updating proposal dropdowns, Approval Role Matrix rows, and report filters/charts.
+- **Security & Validation:** Object-level proposal access control (`canViewCER`), file magic-byte signature and double-extension validation on attachments, stateless XSS/script sanitization, and formula-injection protection on Excel exports.
+- **Notifications & Exports:** Pre-rendered HTML workflow emails queued via `CERMailTrigger` (for Power Automate dispatch) with live pending approver names, plus vector PDF generation (`jspdf`) and multi-sheet Excel exports (`xlsx`).
 
 ---
 
-## 🚀 Quick Start for Developers
+## Documentation
+
+| Guide | Purpose |
+| --- | --- |
+| [Project Details](docs/PROJECT_DETAILS.md) | Architecture, service abstractions, RBAC governance, and SharePoint security hardening notes |
+| [SharePoint Lists & Columns Setup](docs/SHAREPOINT_LISTS_AND_COLUMNS_SETUP.md) | Complete schema reference for all 7 SharePoint lists/libraries (`CERProposals`, `CERProposalsHistory`, `CERApprovalDecisions`, `CERAttachments`, `CERRoleMatrix`, `CERMailTrigger`, `SBUMaster`) |
+| [Power Automate Email Integration](docs/POWER_AUTOMATE_EMAIL_INTEGRATION_GUIDE.md) | Flow setup guide for dispatching queued `CERMailTrigger` email notifications |
+
+---
+
+## Local Setup & Commands
 
 ### Prerequisites
 
-- **Node.js**: `>= 22.14.0`
-- **npm**: `>= 10.0.0`
-- **Shell**: PowerShell (Windows) or Bash/Zsh (macOS/Linux)
+- **Node.js:** `>= 22.14.0`
+- **npm:** `>= 10.0.0`
 
-### 1. Installation
+### Install Dependencies
 
-```bash
-git clone <repository-url>
-cd CER
+```powershell
+git clone https://github.com/Vedanta-Limited-Cairn-Oil-Gas/CERManagementSystem.git
+cd CERManagementSystem
 npm install
 ```
 
-### 2. Compile Tailwind CSS
+### Run Locally
 
-```bash
-npm run tailwind:build
-# Or watch mode during development:
-npm run build:tailwind
-```
-
-### 3. Run Automated Tests
-
-```bash
-# Run all 307 business requirements tests:
-npm run test:requirements
-
-# Run SharePoint persistence & fail-closed tests:
-npm run test:persistence
-
-# Run TypeScript static type check:
-npx tsc --noEmit
-```
-
-### 4. Run Development Server
-
-```bash
-# Starts local fast-serve development server:
+```powershell
+# Start local SPFx fast-serve workbench
 npm run serve
+
+# Rebuild Tailwind CSS if modifying utility classes
+npm run tailwind:build
 ```
 
-### 5. Build for SharePoint Production Deployment
+### Tests & Verification
 
-```bash
+```powershell
+# Run full Jest test suite via Heft
+npm test
+
+# Run standalone business logic & security regression suite
+npx tsx src/webparts/cer/tests/CERBusinessLogic.test.ts
+
+# Run individual verification scripts
+npm run test:security
+npm run test:workflow
+npm run test:reports
+```
+
+### Production SharePoint Package
+
+```powershell
 npm run build
 ```
-The output package will be generated at: `sharepoint/solution/cer.sppkg`.
+
+This compiles Tailwind CSS, runs TypeScript, ESLint, Webpack, and Jest in production mode, and outputs the deployable SharePoint package at `sharepoint/solution/cer.sppkg`.
 
 ---
 
-## 🏛️ Code Architecture & Key Directories
+## Project Structure
 
 ```text
 src/webparts/cer/
-├── components/          # Feature components (Home, Dashboard, CreateCER, PendingApprovals, ApprovalWorkflow, etc.)
-├── constants/           # Centralized constants (SP_LISTS, NAV_VIEWS, APPROVAL_LEVELS)
-├── models/              # TypeScript entities (CERModel, WorkflowModel, UserModel)
-├── services/            # Data services (SharePointCERDataService, LocalMockCERDataService, AuthService, etc.)
-├── hooks/               # Custom hooks (fetchHooks.tsx, useSharePointOperations, useDynamicPagination)
-├── utils/               # Pure helper functions (dateUtils, cerValidation, attachmentValidation)
-└── tests/               # Automated regression and verification test suites
+├── assets/       # Local fallback logos and static assets
+├── components/   # React views (Home, CreateCER, ChangeCER, DisplayCER, PendingApprovals, Admin, Reports, Audit)
+├── constants/    # SharePoint list names, navigation views, and workflow tier constants
+├── hooks/        # Data fetching, SharePoint request helpers, pagination, and modal hooks
+├── loc/          # SPFx localization resources
+├── models/       # TypeScript domain models (CER, User/RoleMatrix, Workflow, Audit, Attachment)
+├── services/     # SharePoint REST & LocalMock data services, AuthService, PermissionService, Email/PDF/Excel exports
+├── tests/        # Automated Jest/tsx tests and security/workflow verification scripts
+└── utils/        # Validation, sanitization, magic-byte file checks, SBU mapping, date & session helpers
 ```
