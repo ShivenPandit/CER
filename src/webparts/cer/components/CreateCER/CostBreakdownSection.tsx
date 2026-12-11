@@ -12,6 +12,13 @@ interface ICostBreakdownSectionProps {
   isReadOnly?: boolean;
 }
 
+/**
+ * What: Section D CAPEX Cost Breakdown grid (`Engineering`, `Surface Facilities`, `Commissioning`, `Wells/Pre-op`, `Others`) with live variance reconciliation against Amount of CER.
+ * Why: Gives owners real-time feedback if itemized capital breakdown totals deviate from the requested CER sanction amount.
+ * When: Rendered inside `CreateCERView` and `ChangeCERView`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const CostBreakdownSection: React.FC<ICostBreakdownSectionProps> = ({
   formData,
   onChange,

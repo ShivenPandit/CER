@@ -4,9 +4,11 @@ import { containsMaliciousScript } from "./sanitizationUtils";
 export type FormErrors = Partial<Record<keyof ICERProposal | "phasing_mismatch" | "cost_mismatch", string>>;
 
 /**
- * Checks whether the user has entered any values in Section D (CAPEX Breakdown).
- * Fields: engineer, s_fac, comis, preop, others.
- * Returns true if at least one field has been populated with a non-zero value or non-empty string.
+ * What: Checks whether the user entered any non-zero/non-empty value in Section D (CAPEX Breakdown).
+ * Why: Determines whether CAPEX breakdown total consistency must be validated against overall CER Amount.
+ * When: Invoked during `validateField("total", ...)` and form-level CAPEX validation.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function hasEnteredCostBreakdown(formData: Partial<ICERProposal>): boolean {
   if (!formData) return false;
@@ -25,7 +27,11 @@ export function hasEnteredCostBreakdown(formData: Partial<ICERProposal>): boolea
 }
 
 /**
- * Formats difference between Total CAPEX and Amount of CER with sign (+ or -) and currency.
+ * What: Formats the variance between Total CAPEX breakdown and Amount of CER with explicit sign (`+` / `-`) and currency.
+ * Why: Surfaces clear reconciliation error text when breakdown figures do not match the requested sanction amount.
+ * When: Displayed inside validation messages on Section D of Create/Change CER forms.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function formatCapexDifference(diff: number, currency?: string): string {
   const isINR = currency === "INR";
@@ -104,8 +110,11 @@ export const FORM_FIELD_DISPLAY_ORDER: (keyof ICERProposal | "phasing_mismatch" 
 ];
 
 /**
- * Resolves the first active validation error message according to visual form layout order.
- * Returns the error message string, or undefined if no validation errors exist.
+ * What: Resolves the first active validation error message following top-to-bottom visual form field order.
+ * Why: Ensures focus/scroll-to-error and toast summaries always guide the user to the earliest broken field.
+ * When: Called upon form submission failure in `CreateCERView` and `ChangeCERView`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function getFirstActiveError(errors: FormErrors): string | undefined {
   if (!errors || Object.keys(errors).length === 0) return undefined;
@@ -122,8 +131,12 @@ export function getFirstActiveError(errors: FormErrors): string | undefined {
 }
 
 /**
- * Validates a single field given the current form state.
- * Returns error string if invalid, or undefined if valid.
+ * What: Validates an individual CER proposal field against type, range, allowed SBU list, cross-field rules, and script-injection checks.
+ * Why: Centralizes single-field and on-blur validation rules identically across Create CER, Change CER, and submission guards.
+ * When: Triggered on field blur/change and inside `validateAll` before saving drafts or submitting proposals.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function validateField(
   field: keyof ICERProposal,
@@ -516,9 +529,12 @@ export function validateField(
 }
 
 /**
- * Validates the full form data object for submission or draft save.
- * Enforces that ONLY the 14 mandatory fields are required on submission.
- * All other form fields are strictly optional.
+ * What: Validates an entire `ICERProposal` payload for Draft save or final Approval submission.
+ * Why: Enforces the 14 mandatory business fields and cross-section CAPEX/phasing reconciliations on submit while keeping drafts flexible.
+ * When: Called prior to persisting any new or revised CER proposal.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function validateAll(
   formData: ICERProposal,

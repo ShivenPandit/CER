@@ -23,6 +23,13 @@ interface IHomeCardGridProps {
   hasOwnedProposals?: boolean;
 }
 
+/**
+ * What: Responsive quick-action card grid routing users to Create CER, My CER Proposals, Pending Approvals, Reports, Admin Console, and User Manual.
+ * Why: Shows only permitted action cards based on `PermissionService` checks so unauthorized modules stay hidden on the dashboard.
+ * When: Rendered inside `HomeView` below the `HeroBanner`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const HomeCardGrid: React.FC<IHomeCardGridProps> = ({
   currentUser,
   onNavigate,

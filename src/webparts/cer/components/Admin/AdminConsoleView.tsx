@@ -15,6 +15,13 @@ export interface IAdminConsoleViewProps {
   initialTab?: string;
 }
 
+/**
+ * What: Admin Console workspace hosting the Approval Role Matrix & SBU management view (`UserManagementTab`).
+ * Why: Centralizes RBAC loading, cache-busted Role Matrix refreshes, and post-save auth synchronization in one admin view.
+ * When: Rendered when an Admin navigates to `#admin`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const AdminConsoleView: React.FC<IAdminConsoleViewProps> = ({
   dataService,
   currentUser,

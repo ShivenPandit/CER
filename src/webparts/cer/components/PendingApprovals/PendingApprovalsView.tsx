@@ -29,6 +29,14 @@ interface IPendingApprovalsViewProps {
   initialWorkflowLevels?: IWorkflowLevel[];
 }
 
+/**
+ * What: Approver action queue displaying proposals actively pending the current user's SBU/level review with single and bulk approval controls.
+ * Why: Filters proposals securely via `PermissionService.canApproveCER`, auto-refreshes silently on tab visibility return, and supports batch L1-L6 decisions.
+ * When: Mounted when navigating to `#pending-approvals`.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
   dataService,
   currentUser,
@@ -70,6 +78,13 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
     }
   }, [initialWorkflowLevels]);
 
+  /**
+   * What: Loads all proposals, SBU-scoped workflow levels per active proposal SBU, and global Role Matrix definitions.
+   * Why: Evaluates pending stage approvers accurately across heterogeneous SBUs (`RJ North`, `RJ South`, dynamic `SBUMaster` rows).
+   * When: Triggered on mount and explicit refresh actions in `PendingApprovalsView`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
+   */
   const loadData = async (force: boolean = false): Promise<void> => {
     try {
       if (!force && initialProposals !== undefined && initialWorkflowLevels !== undefined) {
@@ -288,6 +303,14 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
   };
 
   // Bulk Approval Execution (Sequential loop with full safeguard compliance)
+  /**
+   * What: Sequentially processes bulk `Approve` decisions across all selected CER proposals with unified remarks and partial-failure accounting.
+   * Why: Serializes SharePoint stage updates, email triggers, and ETag transitions to avoid list throttling or conflicting counter/history writes.
+   * When: Confirmed inside `BulkApprovalModal`.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
+   */
   const handleConfirmBulkApprove = async (bulkComments: string) => {
     if (selectedProposalsList.length === 0) return;
     setIsBulkProcessing(true);
@@ -393,6 +416,13 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
     }
   };
 
+  /**
+   * What: Records an individual `Approve`, `Reject`, or `Send Back` decision from `ApprovalDecisionModal` and refreshes queue state.
+   * Why: Commits decision through `dataService.recordDecision` so emails, audit records, and stage transitions stay atomic.
+   * When: Triggered upon modal confirmation for a single CER in `PendingApprovalsView`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
+   */
   const handleSubmitDecision = async (
     decision: "APPROVED" | "REJECTED" | "SENT_BACK",
     comments: string

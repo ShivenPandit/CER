@@ -35,9 +35,10 @@ function safeParsePixel(val: string | undefined | null, fallback: number = 0): n
 }
 
 /**
- * Fully automatic, container-aware dynamic pagination hook.
- * Calculates optimal page size based on available vertical space and actual rendered row heights.
- * Works completely in the background without any manual user controls or badges.
+ * What: Calculates optimal page size based on available vertical space and actual rendered row heights.
+ * Why: Eliminates awkward empty table gaps or vertical double-scrollbars across 13" laptops, 1080p monitors, and 4K displays.
+ * When: Called inside table views (ProposalListView, ApprovalHistoryView, AuditTrailView, ReportProposalList) on mount and resize.
+ * Created: 2026-10-27 15:43 IST | Last Modified: 2026-12-11 12:30 IST
  */
 export function useDynamicPagination({
   totalItems,

@@ -42,6 +42,14 @@ import { UnauthorizedAccessView } from "./Shared/UnauthorizedAccessView";
 import { UserManualModal } from "./UserManual/UserManualModal";
 import { ToastProvider } from "./Shared/ToastProvider";
 
+/**
+ * What: Root CER Management System WebPart container orchestrating authentication, Role Matrix bootstrapping, dynamic `SBUMaster` loading, hash routing, session locking, and view rendering.
+ * Why: Enforces route/action authorization centrally (`PermissionService.canAccessView`), guards against bfcache session restores after sign-out, and synchronizes live proposal/choice updates.
+ * When: Mounted as the single root React component by `CERWebPart.render()`.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-09 20:37 IST
+ */
 const CER: React.FC<ICERProps> = (props) => {
   const [dataService] = useState<ICERDataService>(() => DataServiceFactory.getService(props));
   const [proposals, setProposals] = useState<ICERProposal[]>([]);
@@ -256,6 +264,14 @@ const CER: React.FC<ICERProps> = (props) => {
   // Main scrollable container reference
   const mainScrollRef = React.useRef<HTMLElement | null>(null);
 
+  /**
+   * What: Loads active user identity/roles via `AuthService`, fetches `SBUMaster` & field choices, loads proposals (role-aware), and initializes workflow levels.
+   * Why: Ensures permissions, SBU dropdown options, and initial dashboard state are ready before exposing interactive portal views.
+   * When: Invoked on initial mount and manual auth/data rechecks in `CER`.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-09 20:37 IST
+   */
   const loadInitialData = async (): Promise<void> => {
     try {
       const [propsList, choices, levels] = await Promise.all([
@@ -523,6 +539,13 @@ const CER: React.FC<ICERProps> = (props) => {
     };
   }, [currentView]);
 
+  /**
+   * What: Navigates between portal views with RBAC checks (`PermissionService.canAccessView`), synchronized URL hash state, and scroll reset.
+   * Why: Keeps browser Back/Forward history aligned with in-app navigation and denies unauthorized route transitions early.
+   * When: Passed down to `AppHeader`, `Sidebar`, `HomeCardGrid`, and child action callbacks.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-09 20:37 IST
+   */
   const handleNavigate = (
     targetView: NavView,
     proposalId?: string,
@@ -762,6 +785,14 @@ const CER: React.FC<ICERProps> = (props) => {
     );
   }
 
+  /**
+   * What: Marks client session signed out, clears local caches/storage, wipes service caches, and redirects to SharePoint `_layouts/15/SignOut.aspx`.
+   * Why: Terminates both local SPFx state and SharePoint authentication cookies cleanly while preventing browser Back navigation from restoring cached views.
+   * When: Triggered when the user clicks the Logout button in `AppHeader`.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-12-09 20:37 IST
+   * Last Modified: 2026-12-09 20:37 IST
+   */
   const handleLogout = (): void => {
     logoutInitiatedRef.current = true;
 

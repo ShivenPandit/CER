@@ -35,6 +35,13 @@ interface IAuditTrailViewProps {
   onCancel?: () => void;
 }
 
+/**
+ * What: Audit Trail table view displaying searchable, sortable field-level change records across CER proposals.
+ * Why: Surfaces creation, submission, revision, and workflow audit trails clearly with dynamic pagination.
+ * When: Mounted on the standalone Audit Trail route or embedded inside detail views.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
+ */
 export const AuditTrailView: React.FC<IAuditTrailViewProps> = ({
   dataService,
   currentUser,
@@ -113,6 +120,13 @@ export const AuditTrailView: React.FC<IAuditTrailViewProps> = ({
     return true;
   };
 
+  /**
+   * What: Loads chronological audit records from `dataService.getAuditTrail` (optionally filtered by CER number).
+   * Why: Refreshes visible audit entries whenever the filter or initial proposal context changes.
+   * When: Invoked on mount and on Search / Reset actions in `AuditTrailView`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   const loadAuditTrail = async (): Promise<void> => {
     setIsLoading(true);
     try {

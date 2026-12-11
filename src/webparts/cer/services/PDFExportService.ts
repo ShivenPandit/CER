@@ -8,7 +8,22 @@ import { buildActiveCycleUpcomingRowsForPdf } from "../utils/pdfWorkflowHelpers"
 
 export { buildActiveCycleUpcomingRowsForPdf };
 
+/**
+ * What: Client-side PDF generation service rendering print-ready A4 CER authorization documents via `jsPDF` and `jspdf-autotable`.
+ * Why: Produces standardized corporate authorization PDFs containing project metrics, phasing, breakdown, and active/historical workflow cycles.
+ * When: Invoked from View CER, Approval History, and Proposal History PDF download buttons.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 12:52 IST
+ */
 export class PDFExportService {
+  /**
+   * What: Generates and downloads a formatted A4 PDF authorization document for a single CER proposal version.
+   * Why: Merges active/historical proposal fields, recorded approval decisions, and live Pending/Not Started Role Matrix approvers into one audit-ready report.
+   * When: Triggered when a user clicks Download PDF on active proposals or historical archived revisions.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 12:52 IST
+   */
   public static async generateCERPdf(
     proposal: ICERProposal,
     decisions: IApprovalDecision[] = [],

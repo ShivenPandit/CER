@@ -19,10 +19,10 @@ interface ISavedContainerStyle {
 let savedContainerStyles: ISavedContainerStyle[] = [];
 
 /**
- * Gathers all standard browser and SharePoint-specific scroll viewports.
- * Modern SharePoint pages frequently place the primary vertical scrollbar on
- * 'div[data-automation-id="contentScrollRegion"]' or '#spPageChromeAppDiv'
- * rather than window/body.
+ * What: Gathers all browser and SharePoint-specific scroll viewports for scroll-locking.
+ * Why: Modern SharePoint places the active scrollbar on contentScrollRegion / #spPageChromeAppDiv rather than window/body.
+ * When: Invoked internally by lockScroll() when a modal transitions to open.
+ * Created: 2026-11-04 16:56 IST | Last Modified: 2026-12-11 12:30 IST
  */
 function getScrollContainers(): HTMLElement[] {
   if (typeof document === "undefined") return [];
@@ -40,7 +40,11 @@ function getScrollContainers(): HTMLElement[] {
 }
 
 /**
- * Locks scroll across all containers and adds helper classes to body/html.
+ * What: Locks scroll across all resolved SharePoint/document scroll containers and adds modal CSS classes.
+ * Why: Saves prior inline `overflow` styles per element so background scrolling cannot bleed behind open dialogs.
+ * When: Invoked by `useModalScrollLock` when the active modal count rises from 0 to 1.
+ * Created: 2026-11-04 16:56 IST
+ * Last Modified: 2026-11-04 16:56 IST
  */
 function lockScroll(): void {
   const containers = getScrollContainers();
@@ -70,7 +74,11 @@ function lockScroll(): void {
 }
 
 /**
- * Restores previous container styles and clears modal classes.
+ * What: Restores saved container `overflow` styles and removes modal scroll-lock helper classes.
+ * Why: Re-enables normal page and SharePoint canvas scrolling cleanly without leaving stale inline styles.
+ * When: Invoked by `useModalScrollLock` cleanup when the active modal count returns to 0.
+ * Created: 2026-11-04 16:56 IST
+ * Last Modified: 2026-11-04 16:56 IST
  */
 function unlockScroll(): void {
   if (document.documentElement) {
@@ -118,8 +126,11 @@ function unlockScroll(): void {
 }
 
 /**
- * Hook to lock background scrolling when a modal or dialog is open.
- * Safely handles nested modals, SharePoint content containers, and clean cleanup.
+ * What: React hook that locks background page scrolling while a modal or dialog is open.
+ * Why: Uses a reference counter so nested modals only restore page scroll when the last modal closes.
+ * When: Called inside modal components (`StatusHistoryModal`, `ApprovalDecisionModal`, `BulkApprovalModal`, etc.).
+ * Created: 2026-11-04 16:56 IST
+ * Last Modified: 2026-11-04 16:56 IST
  */
 export function useModalScrollLock(isOpen: boolean): void {
   useEffect(() => {

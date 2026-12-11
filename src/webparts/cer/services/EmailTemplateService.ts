@@ -201,6 +201,11 @@ export class EmailTemplateService {
    * Combines the designated CER Owner (owner_email) and the Initiator (created_by_email / fallbackInitiatorEmail).
    * If they are the same person (case-insensitive email match or missing initiator), returns only the owner's email.
    * If they are different persons, returns both semicolon-separated: "owner@company.com; initiator@company.com".
+   * What: Resolves deduplicated semicolon-separated recipient addresses for CER stakeholder notifications.
+   * When: Called before queuing submission, stage-advancement, sanction, send-back, and rejection notification emails.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-11-07 00:27 IST
+   * Last Modified: 2026-12-07 14:33 IST
    */
   public static resolveStakeholderEmails(
     proposal: Partial<ICERProposal>,
@@ -244,8 +249,11 @@ export class EmailTemplateService {
   }
 
   /**
-   * Returns a polite salutation addressing both stakeholders when they differ.
-   * e.g., "Arun Kulkarni & Shiven Pandit" if different, or "Arun Kulkarni" if same.
+   * What: Builds a combined greeting salutation addressing both CER Owner and Initiator when they differ.
+   * Why: Personalizes lifecycle emails accurately when a coordinator submits a CER on behalf of a Project Owner.
+   * When: Called by owner-facing email template builders (`renderSubmissionOwnerEmail`, etc.).
+   * Created: 2026-11-07 00:27 IST
+   * Last Modified: 2026-12-07 14:33 IST
    */
   public static getStakeholderSalutation(proposal: Partial<ICERProposal>): string {
     const owner = (proposal.owname || "").trim();
@@ -269,7 +277,11 @@ export class EmailTemplateService {
   }
 
   /**
-   * Template 1: Action Required — Level 1 Approver on Submission / Resubmission
+   * What: Template 1 — Renders the HTML Action Required email sent to Level 1 Approver(s) on CER submission or resubmission.
+   * Why: Notifies assigned approvers immediately with project metrics, payback info, live pending approver names, and portal deep link.
+   * When: Triggered by `createProposal` and `updateProposal` whenever a proposal enters `In Approval` at Stage 1.
+   * Created: 2026-11-07 00:27 IST
+   * Last Modified: 2026-12-07 14:33 IST
    */
   public static renderSubmissionApproverEmail(
     proposal: ICERProposal,
@@ -332,7 +344,11 @@ export class EmailTemplateService {
   }
 
   /**
-   * Template 2: Submission Confirmation — Proposal Owner & Initiator
+   * What: Template 2 — Renders the submission/resubmission confirmation HTML email sent to the CER Owner and Initiator.
+   * Why: Confirms successful workflow routing and displays the Pending Level with currently assigned approver names.
+   * When: Triggered upon CER submission (`In Approval`) in `createProposal` and `updateProposal`.
+   * Created: 2026-11-07 00:27 IST
+   * Last Modified: 2026-12-07 14:33 IST
    */
   public static renderSubmissionOwnerEmail(
     proposal: ICERProposal,
@@ -393,7 +409,11 @@ export class EmailTemplateService {
   }
 
   /**
-   * Template 3: Next Approver Action Required — Stage Advancement
+   * What: Template 3 — Renders the Action Required HTML email for the next stage approver(s) when a stage advances.
+   * Why: Surfaces prior approval context, current financial values, live pending approvers, and deep link to Pending Approvals.
+   * When: Triggered in `recordDecision` when an `Approve` action advances a proposal to levels L2–L6.
+   * Created: 2026-11-07 00:27 IST
+   * Last Modified: 2026-12-07 14:33 IST
    */
   public static renderStageAdvancementApproverEmail(
     proposal: ICERProposal,
@@ -468,7 +488,11 @@ export class EmailTemplateService {
   }
 
   /**
-   * Template 3b: Progress Update — CER Owner on Stage Advancement
+   * What: Template 3b — Renders the stage progress HTML update sent to CER Owner and Initiator as approvals advance.
+   * Why: Keeps stakeholders informed of each completed stage and who holds the next pending approval.
+   * When: Triggered in `recordDecision` on intermediate `Approve` actions prior to final L6 sanction.
+   * Created: 2026-11-07 00:27 IST
+   * Last Modified: 2026-12-07 14:33 IST
    */
   public static renderStageAdvancementOwnerEmail(
     proposal: ICERProposal,
@@ -532,7 +556,11 @@ export class EmailTemplateService {
   }
 
   /**
-   * Template 4: Final Executive Sanction Granted
+   * What: Template 4 — Renders the final executive sanction HTML email when Stage 6 (`VOGL CEO`) grants final approval.
+   * Why: Formally notifies CER Owner and Initiator that the capital expenditure request is fully approved and sanctioned.
+   * When: Triggered in `recordDecision` when the final approval tier succeeds.
+   * Created: 2026-11-07 00:27 IST
+   * Last Modified: 2026-12-07 14:33 IST
    */
   public static renderFinalSanctionEmail(
     proposal: ICERProposal,
@@ -602,7 +630,11 @@ export class EmailTemplateService {
   }
 
   /**
-   * Template 5: Send Back / Revision Requested
+   * What: Template 5 — Renders the Send Back / Revision Requested HTML notification email with approver remarks.
+   * Why: Alerts CER Owner and Initiator to modify and resubmit the proposal via Change CER.
+   * When: Triggered in `recordDecision` when an approver chooses `Send Back`.
+   * Created: 2026-11-07 00:27 IST
+   * Last Modified: 2026-12-07 14:33 IST
    */
   public static renderSendBackEmail(
     proposal: ICERProposal,
@@ -660,7 +692,11 @@ export class EmailTemplateService {
   }
 
   /**
-   * Template 6: Proposal Rejection
+   * What: Template 6 — Renders the proposal rejection HTML notification email with approver remarks.
+   * Why: Provides transparent audit closure and rejection rationale to stakeholders.
+   * When: Triggered in `recordDecision` when an approver chooses `Reject`.
+   * Created: 2026-11-07 00:27 IST
+   * Last Modified: 2026-12-07 14:33 IST
    */
   public static renderRejectionEmail(
     proposal: ICERProposal,

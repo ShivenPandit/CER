@@ -41,6 +41,13 @@ interface ISidebarProps {
   hasOwnedProposals?: boolean;
 }
 
+/**
+ * What: Collapsible left navigation rail enforcing role-based menu item visibility (`Create CER`, `My Proposals`, `Pending Approvals`, `Reports`, `Admin Console`).
+ * Why: Aligns visible portal sections with `PermissionService` capabilities while keeping navigation compact on smaller viewports.
+ * When: Rendered alongside the active view when outside the Home landing dashboard.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
+ */
 export const Sidebar: React.FC<ISidebarProps> = ({
   currentView,
   onNavigate,
@@ -122,6 +129,13 @@ export const Sidebar: React.FC<ISidebarProps> = ({
     },
   ];
 
+  /**
+   * What: Navigates to the selected sidebar route and closes the mobile drawer if open.
+   * Why: Gives consistent view-switching feedback on both desktop sticky rails and responsive drawers.
+   * When: Triggered on clicking any navigation link inside `Sidebar`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   const handleItemClick = (id: NavView) => {
     onNavigate(id);
     if (onCloseMobile) {

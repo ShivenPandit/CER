@@ -17,8 +17,11 @@ export interface IAuthResolutionResult {
 }
 
 /**
- * Normalizes email or login identifier by stripping claims prefix (e.g. i:0#.f|membership|),
- * whitespace, and converting to lowercase.
+ * What: Normalizes a user email or login string by trimming, lowercasing, and stripping SharePoint claims prefixes.
+ * Why: Allows reliable identity comparisons across Entra ID claims, People Picker results, and `CERHierarchyAdmins`.
+ * When: Used across `checkUserHierarchyAdminAccess` and `AuthService.resolveCurrentUser`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
  */
 export function normalizeUserIdentifier(val?: string): string {
   if (!val) return "";
@@ -30,8 +33,11 @@ export function normalizeUserIdentifier(val?: string): string {
 }
 
 /**
- * Robust multi-attribute evaluator matching a user against CERHierarchyAdmins entries.
- * Checks User ID, exact email/login, username prefixes, B2B #ext# claims, and cleaned display name.
+ * What: Matches a user identity against the `CERHierarchyAdmins` SharePoint group/list entries using ID, email, login prefix, B2B `#ext#` prefix, and cleaned display name.
+ * Why: Handles Microsoft Entra B2B external user formats and vendor-suffixed display names reliably without false negatives.
+ * When: Evaluated during `AuthService.resolveCurrentUser` to grant Admin access.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
  */
 export function checkUserHierarchyAdminAccess(
   userParams: { id?: number | string; email?: string; loginName?: string; name?: string },
@@ -120,6 +126,10 @@ export class AuthService {
    *    and the current user is a verified SharePoint Site Admin, grants initial Admin privileges
    *    and records an audit log entry.
    * 6. Enforces account active/inactive status.
+   * When: Awaited during WebPart mount and auth refresh in `CER.tsx`.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
    */
   public static async resolveCurrentUser(
     params: IAuthContextParams,

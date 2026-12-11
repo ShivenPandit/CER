@@ -14,6 +14,13 @@ interface IUnauthorizedAccessViewProps {
   siteUrl?: string;
 }
 
+/**
+ * What: Dedicated full-screen fallback displayed when a user is inactive, unregistered without active roles, or locked out after explicit logout.
+ * Why: Blocks unauthorized access cleanly while offering a re-check action (`handleRecheck`) without crashing the WebPart.
+ * When: Rendered by `CER.tsx` when auth resolution denies portal access or session lock is active.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-09 20:37 IST
+ */
 export const UnauthorizedAccessView: React.FC<IUnauthorizedAccessViewProps> = ({
   currentUser,
   onRecheck,

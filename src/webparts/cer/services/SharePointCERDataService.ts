@@ -97,8 +97,11 @@ export class SharePointCERDataService implements ICERDataService {
   private _workingProposalExpandIdx: number | null = null;
 
   /**
-   * Clears only RBAC / Role Matrix & Workflow Level caches without wiping
-   * unrelated proposal data, attachments, SBUs, or SharePoint schema metadata.
+   * What: Clears only RBAC Role Matrix and workflow level caches without evicting proposal, attachment, SBU, or schema caches.
+   * Why: Allows instant refresh of approver assignments after Admin Console edits without forcing heavy full-site reloads.
+   * When: Triggered after saving/revoking Role Matrix entries or creating a new SBU.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public clearRoleMatrixCache(): void {
     this._cachedUserRoles = null;
@@ -108,6 +111,13 @@ export class SharePointCERDataService implements ICERDataService {
     this._inFlightWorkflowLevels.clear();
   }
 
+  /**
+   * What: Clears all in-memory proposal, approval decision, attachment, and Role Matrix caches (and optionally schema metadata).
+   * Why: Prevents stale cached reads across user sessions, sign-out cleanups, or manual refresh actions.
+   * When: Invoked on session reset, cache invalidation, or explicit forced reload.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public clearCache(includeSchema: boolean = false): void {
     if (includeSchema) {
       this._cachedHistoryFields = null;
@@ -353,6 +363,13 @@ export class SharePointCERDataService implements ICERDataService {
   // 0. SBU Master & Dropdown Choice Fields from SharePoint List Schema
   // ---------------------------------------------------------------------------
 
+  /**
+   * What: Fetches SBU records from SharePoint `SBUMaster`, sorts by `sortOrder`, registers them in memory, and falls back to defaults if unavailable.
+   * Why: Drives dynamic SBU dropdowns, Admin Role Matrix rows, and report groupings without hardcoded list constraints.
+   * When: Called during app initialization, Create/Change CER mount, Reports mount, and Admin Console loads.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getSBUs(forceRefresh = false): Promise<ISBUItem[]> {
     const CACHE_TTL_MS = 60000;
     const now = Date.now();
@@ -420,6 +437,13 @@ export class SharePointCERDataService implements ICERDataService {
     }
   }
 
+  /**
+   * What: Creates a new Strategic Business Unit item inside `SBUMaster` with normalized `sbuCode`, active flag, and `sortOrder`.
+   * Why: Allows Admins to onboard new SBUs directly from Admin Console while preventing duplicate codes/names.
+   * When: Invoked when submitting the `Add SBU` modal in `UserManagementTab`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async createSBU(sbu: { title: string; sbuCode?: string; isActive?: boolean; sortOrder?: number }): Promise<ISBUItem> {
     const title = String(sbu.title || "").trim();
     if (!title) {
@@ -492,6 +516,13 @@ export class SharePointCERDataService implements ICERDataService {
     return newItem;
   }
 
+  /**
+   * What: Resolves Choice field options (`cat`, `payable`, `cbudget`, `jv`, and active `SBUMaster` SBUs) from SharePoint metadata.
+   * Why: Keeps Create/Change CER dropdown values aligned with SharePoint Choice schema and active `SBUMaster` entries.
+   * When: Loaded by Create CER, Change CER, and Filter bars with caching and `inFlight` deduplication.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getFieldChoices(forceRefresh = false): Promise<IFieldChoices> {
     if (!forceRefresh && this._cachedFieldChoices) {
       return this._cachedFieldChoices;
@@ -561,6 +592,13 @@ export class SharePointCERDataService implements ICERDataService {
   // 1. CERProposals Operations
   // ---------------------------------------------------------------------------
 
+  /**
+   * What: Retrieves all CER proposals from SharePoint `CERProposals` via paginated reads with cache and request deduplication.
+   * Why: Supplies the full proposal dataset for Pending Approvals filtering, Reports, and dashboard counts without 5,000-item truncation.
+   * When: Called on Pending Approvals, Reports, and admin views (with `forceRefresh` after mutations).
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getAllProposals(forceRefresh: boolean = false): Promise<ICERProposal[]> {
     const now = Date.now();
     const CACHE_TTL_MS = 60000; // 60s cache avoids duplicate queries during tab navigation
@@ -686,8 +724,11 @@ export class SharePointCERDataService implements ICERDataService {
   }
 
   /**
-   * Retrieves proposals owned or created by the current user using server-side filtering
-   * to avoid downloading the entire enterprise dataset for personal lists.
+   * What: Retrieves proposals owned or created by the current user using server-side OData `$filter` queries.
+   * Why: Avoids downloading the full enterprise `CERProposals` dataset on personal views while respecting identity aliases.
+   * When: Invoked by `ProposalListView` (My CER Proposals).
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public async getMyProposals(
     userEmail: string,
@@ -754,6 +795,13 @@ export class SharePointCERDataService implements ICERDataService {
     });
   }
 
+  /**
+   * What: Fetches a single CER proposal (active or historical snapshot) by Proposal ID / Proposal No.
+   * Why: Supports direct deep links (`#display/<id>`, `#change/<id>`) and cross-version lookups without scanning all items.
+   * When: Called when opening View CER, Change CER, or Proposal History records.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getProposalByNumber(
     cerprno: string,
     forceRefresh: boolean = false,
@@ -895,6 +943,10 @@ export class SharePointCERDataService implements ICERDataService {
    * If two requests race to allocate the same number, one succeeds (204) and the other
    * receives HTTP 412 (Precondition Failed). On HTTP 412, the allocator re-reads the counter
    * and retries the CAS update with jittered backoff.
+   * What: Atomically allocates the next sequential `CER-YYYY-NNNN` ID using ETag Compare-And-Swap on SharePoint `CERNumberCounter`.
+   * When: Invoked during `createProposal` when creating a new CER proposal.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public async generateProposalNumber(): Promise<string> {
     const year = new Date().getFullYear();
@@ -1499,6 +1551,14 @@ export class SharePointCERDataService implements ICERDataService {
     return { userIds, resolvedEmails, approverNames };
   }
 
+  /**
+   * What: Persists a new CER proposal (Draft or In Approval) to `CERProposals`, writes initial audit logs, and dispatches workflow emails on submit.
+   * Why: Coordinates sanitization, Person field ID resolution, atomic number generation, attachment metadata tagging, and email queuing safely.
+   * When: Triggered when a user clicks `Save Draft` or `Submit CER` on `CreateCERView`.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async createProposal(
     proposal: ICERProposal,
   ): Promise<{ success: boolean; message: string; proposal: ICERProposal; warnings?: string[] }> {
@@ -1873,6 +1933,14 @@ export class SharePointCERDataService implements ICERDataService {
     };
   }
 
+  /**
+   * What: Updates an existing CER proposal in SharePoint, handles Draft-to-Submission and Approved-to-Revised archive transitions, and sends notifications.
+   * Why: Protects concurrency, archives prior approved snapshots cleanly before resetting workflow to Level 1, and preserves revision history.
+   * When: Executed from `ChangeCERView` (`Save Draft` or `Submit / Resubmit CER`).
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async updateProposal(
     proposal: ICERProposal,
     user: { name: string; email: string },
@@ -2593,6 +2661,13 @@ export class SharePointCERDataService implements ICERDataService {
     return payload;
   }
 
+  /**
+   * What: Queries archived revision snapshots from `CERProposalsHistory` (optionally filtered by CER Proposal ID).
+   * Why: Supplies prior revision data for Status & Approval History tabs, Proposal History comparisons, and PDF version exports.
+   * When: Called by `DisplayCERView`, `CERSubmissionsView`, and `StatusHistoryModal`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getProposalHistory(cerProposalId?: string): Promise<ICERProposal[]> {
     const cleanId = (cerProposalId || "").trim();
     const safeCleanId = escapeODataString(cleanId);
@@ -2666,6 +2741,10 @@ export class SharePointCERDataService implements ICERDataService {
    * Archives an approved proposal snapshot into CERProposalsHistory.
    * Discovers exact column schema from SharePoint, deduplicates by proposal number,
    * updates any existing row and purges duplicates.
+   * What: Snapshots a previously Approved CER revision into `CERProposalsHistory` before a revision starts a new cycle.
+   * When: Invoked automatically by `updateProposal` when modifying an Approved CER.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public async archiveApprovedProposal(original: ICERProposal, options?: { removedAttachmentIds?: string[]; snapshotAttachments?: ICERAttachment[] }): Promise<void> {
     const cerId = (original.cer_proposal_id || original.cerprno || "").trim();
@@ -2891,6 +2970,13 @@ export class SharePointCERDataService implements ICERDataService {
     }
   }
 
+  /**
+   * What: Fetches both the active CER proposal record and all historical archived versions for a given CER ID.
+   * Why: Enables side-by-side version inspection in `CERSubmissionsView` and Status History version pickers.
+   * When: Called when opening Proposal History or Status History modals.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getAllSubmissionsForCER(cerProposalId: string): Promise<{ active: ICERProposal | null; history: ICERProposal[] }> {
     const cleanId = (cerProposalId || "").trim();
     if (!cleanId) return { active: null, history: [] };
@@ -3068,6 +3154,13 @@ export class SharePointCERDataService implements ICERDataService {
   // 2. CERAuditTrail Operations
   // ---------------------------------------------------------------------------
 
+  /**
+   * What: Retrieves chronological field-level audit records from `CERAuditTrail` (optionally scoped to one CER).
+   * Why: Provides compliance traceability of proposal edits, submissions, revisions, and workflow actions.
+   * When: Displayed in `AuditTrailView` on View CER and standalone Audit views.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getAuditTrail(cerprno?: string): Promise<ICERAuditRecord[]> {
     if (this._auditListUnavailable) {
       return [];
@@ -3261,6 +3354,14 @@ export class SharePointCERDataService implements ICERDataService {
   // 4. Fixed Six-Level Workflow Operations (CERRoleMatrix Approver Resolution)
   // ---------------------------------------------------------------------------
 
+  /**
+   * What: Computes the ordered 6-stage sequential workflow levels populated live with SBU-scoped approvers from `CERRoleMatrix`.
+   * Why: Ensures Pending Approvals, Status History, emails, and PDFs always resolve current approvers isolated to the requested SBU.
+   * When: Called across View CER, Pending Approvals, Status History Modal, PDF exports, and notifications.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getWorkflowLevels(sbu?: string, forceRefresh = false): Promise<IWorkflowLevel[]> {
     const cacheKey = sbu ? sbu.trim().toLowerCase() : "ALL";
     const now = Date.now();
@@ -3395,6 +3496,13 @@ export class SharePointCERDataService implements ICERDataService {
   // 5. CERApprovalDecisions Operations
   // ---------------------------------------------------------------------------
 
+  /**
+   * What: Fetches all recorded approval/rejection/send-back decision items for a CER from `CERApprovalDecisions`.
+   * Why: Drives stage completion checks, Status History timelines, and PDF workflow tables with caching and deduplication.
+   * When: Invoked by `DisplayCERView`, `StatusHistoryModal`, `ApprovalHistoryView`, and `PDFExportService`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getApprovalDecisions(cerprno: string, forceRefresh: boolean = false): Promise<IApprovalDecision[]> {
     const key = (cerprno || "").trim().toUpperCase();
     const now = Date.now();
@@ -3535,6 +3643,14 @@ export class SharePointCERDataService implements ICERDataService {
     }
   }
 
+  /**
+   * What: Records an Approver's `Approve`, `Reject`, or `Send Back` decision, advances or transitions workflow state, updates SharePoint, and queues lifecycle emails.
+   * Why: Enforces server-side RBAC/Segregation-of-Duties checks, optimistic state consistency, and full audit logging in one transaction flow.
+   * When: Triggered from `PendingApprovalsView`, `DisplayCERView`, `ApprovalDecisionModal`, and `BulkApprovalModal`.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async recordDecision(params: {
     cerprno: string;
     level_id: number;
@@ -4099,6 +4215,13 @@ export class SharePointCERDataService implements ICERDataService {
   // 6. CERAttachments Operations (Document Library)
   // ---------------------------------------------------------------------------
 
+  /**
+   * What: Retrieves attachments belonging to a CER proposal (optionally scoped to a specific archived revision timestamp/version).
+   * Why: Separates files attached to historical revisions vs active working revisions cleanly across SharePoint Document Library queries.
+   * When: Called by `DisplayCERView`, `ChangeCERView`, and attachment viewers.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getAttachments(
     cerprno: string,
     options: boolean | { forceRefresh?: boolean; versionTag?: string; proposalNo?: string; proposal?: ICERProposal } = false
@@ -4449,6 +4572,13 @@ export class SharePointCERDataService implements ICERDataService {
     }
   }
 
+  /**
+   * What: Uploads a new file attachment into the `CERAttachments` SharePoint Document Library and tags CER metadata fields.
+   * Why: Stores uploaded documents securely in SharePoint rather than inline base64 strings while preserving version associations.
+   * When: Invoked during `CreateCERView` and `ChangeCERView` file upload persistence.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async addAttachment(
     attachment: ICERAttachment,
     options?: { versionTag?: string; proposalNo?: string; overwrite?: boolean }
@@ -4662,6 +4792,13 @@ export class SharePointCERDataService implements ICERDataService {
     return attachment;
   }
 
+  /**
+   * What: Recycles/deletes a specific attachment from the `CERAttachments` Document Library and updates active version manifests.
+   * Why: Allows owners to clean up superseded documents during Draft edits or Approved CER revisions without losing prior archived versions.
+   * When: Triggered when saving edits with removed attachments on `ChangeCERView`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async deleteAttachment(
     id: string,
     options?: { cerprno?: string; force?: boolean; serverRelativeUrl?: string; archiveOnDelete?: boolean }
@@ -5161,6 +5298,13 @@ export class SharePointCERDataService implements ICERDataService {
   // Directory Search (Tenant Directory & Site Users)
   // ---------------------------------------------------------------------------
 
+  /**
+   * What: Searches corporate directory users via SharePoint People Picker and site user endpoints.
+   * Why: Powers autocomplete selection for CER Owner and Admin Role Matrix assignment pickers.
+   * When: Triggered on user search input inside `DirectoryPeoplePicker`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async searchDirectoryUsers(query: string): Promise<IDirectoryUser[]> {
     const trimmed = (query || "").trim().toLowerCase();
     if (!trimmed || trimmed.length < 1) {
@@ -5385,6 +5529,14 @@ export class SharePointCERDataService implements ICERDataService {
   // 6. Role-Based Access Control (RBAC) & User Roles
   // ---------------------------------------------------------------------------
 
+  /**
+   * What: Reads `CERRoleMatrix` SharePoint list items, parses per-SBU `sbuApprovalMap` JSON (with legacy multi-choice fallback), and expands per-SBU role entries.
+   * Why: Supplies both RBAC identity roles and SBU-isolated approval tier mappings while maintaining one unique SharePoint row per user.
+   * When: Called on Auth resolution, `getWorkflowLevels`, and Admin Role Matrix table rendering.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getUserRoles(forceRefresh = false): Promise<IUserRoleAssignment[]> {
     if (!forceRefresh && this._cachedUserRoles) {
       return [...this._cachedUserRoles];
@@ -6001,6 +6153,13 @@ export class SharePointCERDataService implements ICERDataService {
     return false;
   }
 
+  /**
+   * What: Creates or merges a user role / approver level assignment in `CERRoleMatrix` while preserving assignments on other SBUs.
+   * Why: Enforces one unique SharePoint list record per user and synchronizes both `sbuApprovalMap` JSON and `sbu` multi-choice columns.
+   * When: Called for individual Admin Console role assignments or legacy integrations.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async assignUserRole(
     assignment: Omit<IUserRoleAssignment, "id">,
     actor: { name: string; email: string }
@@ -6169,6 +6328,13 @@ export class SharePointCERDataService implements ICERDataService {
     }
   }
 
+  /**
+   * What: Updates an existing user's role flags, active status, or SBU approval mapping in `CERRoleMatrix`.
+   * Why: Preserves other SBUs untouched when editing a single SBU or toggling Admin status.
+   * When: Called during Admin Console user updates and Role Matrix saves.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async updateUserRole(
     assignment: IUserRoleAssignment,
     actor: { name: string; email: string }
@@ -6241,6 +6407,13 @@ export class SharePointCERDataService implements ICERDataService {
     }
   }
 
+  /**
+   * What: Revokes a user's approval level(s) for a specific SBU (or removes their full role record if no roles/SBUs remain).
+   * Why: Isolates revocation to the target SBU so removing an approver from one SBU never affects their authority on another SBU.
+   * When: Triggered during Admin Role Matrix removal or user revocation actions.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async revokeUserRole(
     assignmentId: string,
     actor: { name: string; email: string }
@@ -6317,6 +6490,11 @@ export class SharePointCERDataService implements ICERDataService {
    * Executes multiple Role Matrix updates/assignments/revokes in parallel with a
    * single pre-flight schema/role resolution and a single post-save refresh.
    * Reduces SBU matrix save latency from ~30 sequential REST calls to 1 parallel batch.
+   * What: Saves batch updates to the Approval Role Matrix for an SBU in parallel with single post-save cache invalidation.
+   * When: Triggered when an Admin clicks `Save` in the SBU Role Matrix edit modal.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public async saveRoleMatrixBatch(
     operations: IRoleMatrixBatchOperation[],
@@ -6454,8 +6632,11 @@ export class SharePointCERDataService implements ICERDataService {
   }
 
   /**
-   * Migrates legacy CERRoleMatrix rows (that still rely on approverLevel/approverRoleTitle)
-   * into the SBU-isolated JSON `sbuApprovalMap` column while keeping `sbu` synchronized.
+   * What: Migrates legacy `CERRoleMatrix` rows that still rely on flat `approverLevel`/`approverRoleTitle` into `sbuApprovalMap` JSON while keeping `sbu` synchronized.
+   * Why: Upgrades older multi-choice role records automatically so every user operates on SBU-isolated JSON assignments without data loss.
+   * When: Triggered manually or automatically when upgrading existing Role Matrix records.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public async migrateLegacyRoleMatrixEntries(actor: { name: string; email: string }): Promise<{ migratedCount: number }> {
     const mapFieldInfo = await this._getSbuApprovalMapFieldInfo();
@@ -6505,6 +6686,13 @@ export class SharePointCERDataService implements ICERDataService {
   // 7. Administrative Audit Log (Stored in CERAuditTrail)
   // ---------------------------------------------------------------------------
 
+  /**
+   * What: Retrieves recent administrative configuration changes (`ROLE_ASSIGNED`, `ROLE_REVOKED`, `SBU_CREATED`, etc.) from `CERAuditTrail`.
+   * Why: Gives Admins visibility into RBAC and SBU configuration history inside Admin Console.
+   * When: Loaded when viewing the Admin Audit History tab.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getAdminAuditLog(): Promise<IAdminAuditRecord[]> {
     if (this._auditListUnavailable) {
       return [];
@@ -6539,6 +6727,13 @@ export class SharePointCERDataService implements ICERDataService {
     }
   }
 
+  /**
+   * What: Writes an administrative change audit record (`ROLE_ASSIGNED`, `ROLE_MATRIX_UPDATED`, etc.) into `CERAuditTrail`.
+   * Why: Maintains a permanent compliance log of who changed approval permissions or SBUs and when.
+   * When: Invoked after Role Matrix mutations and SBU additions.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async logAdminAudit(record: Omit<IAdminAuditRecord, "id">): Promise<void> {
     if (this._auditListUnavailable) {
       return;

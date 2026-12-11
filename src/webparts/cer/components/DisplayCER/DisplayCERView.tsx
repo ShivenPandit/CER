@@ -52,6 +52,14 @@ interface IDisplayCERViewProps {
   onViewRemarksHistory?: (cerprno: string) => void;
 }
 
+/**
+ * What: Read-only CER inspection view displaying project details, financials, phasing, attachments, PDF/Excel export, approval actions, and history modals.
+ * Why: Enforces IDOR visibility checks (`PermissionService.canViewCER`) and surfaces live approval context for owners, approvers, Finance, and Admins.
+ * When: Rendered when opening any CER proposal (`#display/<id>`).
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
+ */
 export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
   dataService,
   currentUser,
@@ -73,6 +81,13 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
   const [isProposalHistoryOpen, setIsProposalHistoryOpen] = useState(false);
   const [isAuditTrailOpen, setIsAuditTrailOpen] = useState(false);
 
+  /**
+   * What: Loads proposal details, SBU-specific workflow stages, approval decisions, and attachments, while checking `PermissionService.canViewCER`.
+   * Why: Prevents unauthorized users from viewing unowned/cross-SBU CERs and isolates SBU-specific Role Matrix approvers.
+   * When: Triggered on mount, `initialProposalId` changes, or user lookup in `DisplayCERView`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   const loadProposal = async (cerprno: string): Promise<void> => {
     if (!cerprno || !cerprno.trim()) {
       toast.error("Make an entry in mandatory field 'CER Proposal No.'", "Validation Required");
@@ -178,6 +193,13 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
     loadProposal(proposalNumberInput).catch((err) => console.error(err));
   };
 
+  /**
+   * What: Generates and downloads an audit-ready PDF document for the active CER including live Pending/Not Started Role Matrix approvers.
+   * Why: Ensures the exported PDF reflects the exact current SBU workflow assignments alongside completed approvals.
+   * When: Triggered when clicking `Download PDF` in `DisplayCERView`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   const handleDownloadPDF = async () => {
     if (!proposal || accessDeniedReason) return;
     if (!PermissionService.canViewCER(proposal, currentUser, workflowLevels, decisions).allowed) {
@@ -213,6 +235,13 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
     }
   };
 
+  /**
+   * What: Exports the viewed CER proposal's complete fields, phasing, and CAPEX breakdown into an `.xlsx` workbook.
+   * Why: Delegates spreadsheet assembly and formula sanitization cleanly to `ExcelExportService.exportSingleProposal`.
+   * When: Clicked via `Download Excel` in `DisplayCERView`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   const handleDownloadExcel = () => {
     if (!proposal || accessDeniedReason) return;
     if (!PermissionService.canViewCER(proposal, currentUser, workflowLevels, decisions).allowed) {

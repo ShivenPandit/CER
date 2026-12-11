@@ -18,6 +18,13 @@ export interface IDirectoryPeoplePickerProps {
   onBlur?: () => void;
 }
 
+/**
+ * What: Accessible Entra ID / SharePoint directory autocomplete input resolving user display names, emails, and Site User logins with debounced search.
+ * Why: Prevents manual email typos on CER Owner and Admin Role Matrix assignments and supports keyboard navigation (`ArrowUp`/`ArrowDown`/`Enter`).
+ * When: Used for `CER Owner Name` in Create/Change CER and approver selection in `UserManagementTab`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const DirectoryPeoplePicker: React.FC<IDirectoryPeoplePickerProps> = ({
   dataService,
   selectedName,

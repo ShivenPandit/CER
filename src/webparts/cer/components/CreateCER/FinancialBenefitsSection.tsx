@@ -13,6 +13,13 @@ interface IFinancialBenefitsSectionProps {
   fieldChoices?: IFieldChoices;
 }
 
+/**
+ * What: Section B Financial Metrics & Economics form block capturing Amount of CER, Payback/Non-Payback mode, Payback Quarters, NPV, and IRR.
+ * Why: Auto-clears or adjusts payback metric validations cleanly when switching between Payback and Non-Payback proposals.
+ * When: Rendered inside `CreateCERView` and `ChangeCERView`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
+ */
 export const FinancialBenefitsSection: React.FC<IFinancialBenefitsSectionProps> = ({
   formData,
   onChange,

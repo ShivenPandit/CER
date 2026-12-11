@@ -32,6 +32,13 @@ interface IAuditTrailModalProps {
   dataService: ICERDataService;
 }
 
+/**
+ * What: Modal overlay displaying searchable, sortable field-level audit logs scoped to a specific CER proposal.
+ * Why: Lets reviewers inspect who modified fields or triggered state changes without leaving the View CER screen.
+ * When: Opened via the Audit Trail button inside `DisplayCERView`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
+ */
 export const AuditTrailModal: React.FC<IAuditTrailModalProps> = ({
   isOpen,
   onClose,

@@ -7,6 +7,13 @@ interface IUserManualModalProps {
   onClose: () => void;
 }
 
+/**
+ * What: Interactive User Manual modal explaining CER lifecycle stages, Category A-E definitions, SBU Role Matrix routing, and export workflows.
+ * Why: Provides built-in self-service process documentation accessible directly from the Home landing card.
+ * When: Opened when clicking the `User Manual` card on `HomeCardGrid`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const UserManualModal: React.FC<IUserManualModalProps> = ({
   isOpen,
   onClose,

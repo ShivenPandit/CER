@@ -30,8 +30,11 @@ const DANGEROUS_ATTR_REGEX = /\b(?:srcdoc|formaction|xlink:href)\s*=\s*(?:'[^']*
 const CONTROL_CHARS_REGEX = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
 
 /**
- * Escapes a string literal for use inside SharePoint OData $filter expressions.
- * In OData, single quotes are escaped by doubling them (' -> '').
+ * What: Escapes a string literal for safe embedding inside SharePoint REST OData `$filter` expressions.
+ * Why: Strips control characters and doubles single quotes (`'` -> `''`) to block OData filter injection and syntax failures.
+ * When: Called before interpolating any user-supplied or dynamic identifier into SharePoint `$filter` strings.
+ * Created: 2026-11-02 17:55 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function escapeODataString(val?: string | null): string {
   if (!val) return "";
@@ -39,10 +42,11 @@ export function escapeODataString(val?: string | null): string {
 }
 
 /**
- * Neutralizes Spreadsheet Formula Injection (CSV / Excel injection attacks - CWE-1236).
- * Prepends a single quote (') if a cell string begins with dangerous execution triggers:
- * '=', '+', '-', '@', tab '\t', or carriage return '\r'.
- * If the string already begins with a single quote, it is safely retained.
+ * What: Neutralizes spreadsheet formula injection (CSV/Excel CWE-1236) by prefixing leading trigger characters with `'`.
+ * Why: Prevents malicious cell values starting with `=`, `+`, `-`, `@`, tab, or carriage return from executing formulas when exported to Excel.
+ * When: Applied by `ExcelExportService` to exported text cells.
+ * Created: 2026-11-02 17:55 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function disarmFormulaInjection(value: any): any {
   if (typeof value === "string") {
@@ -77,8 +81,12 @@ export function disarmFormulaInjection(value: any): any {
 }
 
 /**
- * Checks whether a text string contains active malicious script or tag injection patterns.
- * Uses stateless non-global regex checks so repeated validation calls never suffer from lastIndex drift.
+ * What: Checks whether a string contains active malicious HTML, script tags, inline event handlers, or dangerous URI schemes.
+ * Why: Uses stateless non-global regex checks to reject XSS payloads reliably without regex `lastIndex` state bugs.
+ * When: Invoked across `validateField`, `sanitizeSingleLineText`, and `sanitizeMultiLineText` on user input.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-11-02 17:55 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function containsMaliciousScript(val?: string | null): boolean {
   if (!val || typeof val !== "string") return false;
@@ -114,13 +122,11 @@ export function containsMaliciousScript(val?: string | null): boolean {
  * - Removes hidden non-printable control characters.
  */
 /**
- * Strips any legacy or persisted attachment manifest markers and payloads from text.
- * Handles:
- * - [CER_ATTACHMENTS_MANIFEST_START]...[CER_ATTACHMENTS_MANIFEST_END]
- * - [CER_ATTACHMENTS_MANIFEST:[...]]
- * - [CER_ATTACHMENTS_MANIFEST:[... (unclosed / truncated)
- * - <!-- CER_ATTACHMENTS_MANIFEST:... -->
- * - Stray trailing brackets "]" left behind by flawed manifest parsing
+ * What: Strips legacy and persisted CER attachment manifest markers and initiator tags from narrative text.
+ * Why: Prevents internal metadata tags serialized inside SharePoint remarks/notes fields from leaking into UI displays or exports.
+ * When: Called while sanitizing multi-line fields and parsing stored SharePoint proposal records.
+ * Created: 2026-11-02 17:55 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function stripAttachmentsManifest(text?: string | null): string {
   if (!text) return "";
@@ -139,6 +145,13 @@ export function stripAttachmentsManifest(text?: string | null): string {
   return clean.trim();
 }
 
+/**
+ * What: Normalizes single-line text inputs (`Project Name`, `Proposal No.`, `Owner Name`, `Category`).
+ * Why: Strips line breaks, tabs, hidden control characters, manifest fragments, and malicious scripts for clean storage and rendering.
+ * When: Invoked across `sanitizeProposalPayload` and SharePoint payload mapping on single-line fields.
+ * Created: 2026-11-02 17:55 IST
+ * Last Modified: 2026-12-07 19:16 IST
+ */
 export function sanitizeSingleLineText(val?: string | null): string {
   if (val === undefined || val === null) return "";
   const str = String(val);
@@ -150,13 +163,11 @@ export function sanitizeSingleLineText(val?: string | null): string {
 }
 
 /**
- * Normalizes multi-line narrative inputs (e.g., Objectives of CER, Remarks, Key Assumptions).
- * - Trims leading and trailing whitespace of the overall text.
- * - Normalizes line breaks to '\n'.
- * - Trims trailing whitespace on each line.
- * - Collapses multiple spaces within each line to a single space.
- * - Collapses 3 or more consecutive blank lines down to 2.
- * - Neutralizes malicious script/html tags while safely PRESERVING engineering math like '< 10' or '> 50'.
+ * What: Normalizes multi-line narrative inputs (`Objectives`, `Remarks`, `Key Assumptions`) while preserving legitimate engineering comparisons (`< 10`, `> 50`).
+ * Why: Cleans erratic line breaks, excessive spaces, and unsafe tags without corrupting valid technical prose.
+ * When: Invoked by `sanitizeProposalPayload` and field sanitization prior to persistence.
+ * Created: 2026-11-02 17:55 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function sanitizeMultiLineText(val?: string | null): string {
   if (val === undefined || val === null) return "";
@@ -190,8 +201,11 @@ export function sanitizeMultiLineText(val?: string | null): string {
 }
 
 /**
- * Deep sanitizes all text fields across an entire ICERProposal object.
- * Guarantees uniform whitespace and injection-free values before validation and persistence.
+ * What: Deep-sanitizes all single-line and multi-line text fields across an `ICERProposal` payload.
+ * Why: Guarantees consistent whitespace normalization and injection-free strings before validation and SharePoint persistence.
+ * When: Executed at the entry of `createProposal`, `updateProposal`, and Change CER submission flows.
+ * Created: 2026-11-02 17:55 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function sanitizeProposalPayload(proposal: ICERProposal): ICERProposal {
   if (!proposal) return proposal;
@@ -253,7 +267,11 @@ export function sanitizeProposalPayload(proposal: ICERProposal): ICERProposal {
 }
 
 /**
- * Normalizes a user identifier (strips claims prefix, trims, lowercases).
+ * What: Normalizes a user login/email identifier by stripping SharePoint claims prefixes, trimming, and lowercasing.
+ * Why: Allows reliable cross-system identity matching between People Picker claims, `UserInfoList`, and `CERRoleMatrix`.
+ * When: Used throughout `AuthService`, `PermissionService`, and data services during identity comparisons.
+ * Created: 2026-11-02 17:55 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function normalizeUserLogon(identifier?: string): string {
   if (!identifier) return "";
@@ -265,8 +283,11 @@ export function normalizeUserLogon(identifier?: string): string {
 }
 
 /**
- * Sanitizes and formats raw SharePoint REST / OData / Network errors into
- * clean, concise, human-friendly business messages suitable for user-facing UI.
+ * What: Maps raw SharePoint REST/OData/network errors into concise, user-friendly UI error messages.
+ * Why: Hides noisy stack/OData payloads from business users while preserving actionable context (e.g., duplicates, permissions, concurrency conflicts).
+ * When: Called inside service `catch` blocks before surfacing toast/banner alerts in the UI.
+ * Created: 2026-11-02 17:55 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function formatUserFriendlySharePointError(error: any, defaultContext: string = "An error occurred while communicating with SharePoint."): string {
   const errMsg = String(error?.message || error || "");

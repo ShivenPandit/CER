@@ -19,6 +19,13 @@ interface IApprovalDecisionModalProps {
   onSubmitDecision: (decision: "APPROVED" | "REJECTED" | "SENT_BACK", comments: string) => Promise<void>;
 }
 
+/**
+ * What: Modal dialog enabling authorized stage approvers to submit `Approve`, `Reject`, or `Send Back` decisions with mandatory/validated comments.
+ * Why: Enforces `PermissionService.canApproveCER` and requires remarks for rejection or send-back before committing transitions.
+ * When: Opened from Pending Approvals or View CER action bars.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
+ */
 export const ApprovalDecisionModal: React.FC<IApprovalDecisionModalProps> = ({
   proposal,
   currentLevelConfig,
@@ -61,6 +68,13 @@ export const ApprovalDecisionModal: React.FC<IApprovalDecisionModalProps> = ({
 
   const authCheck = PermissionService.canApproveCER(proposal, currentUser, currentLevelConfig);
 
+  /**
+   * What: Validates decision authorization and required comments, submits the decision callback, and locks double-submissions.
+   * Why: Prevents unauthorized approvals and accidental empty remarks on Reject/Send Back actions.
+   * When: Triggered on clicking the confirm action inside `ApprovalDecisionModal`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   const handleSubmit = async () => {
     setError(null);
     setCommentError(null);

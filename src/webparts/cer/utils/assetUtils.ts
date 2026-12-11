@@ -13,7 +13,11 @@ export const DEFAULT_SITE_ASSETS = {
 } as const;
 
 /**
- * Extracts and cleans the site base URL from props, ambient context, or window.
+ * What: Extracts and normalizes the SharePoint site base URL from props, ambient SPFx context, or `window.location`.
+ * Why: Ensures asset URL resolution works cleanly in both SharePoint Workbench and hosted production pages.
+ * When: Called by asset helper functions whenever resolving SiteAssets image paths.
+ * Created: 2026-11-02 10:11 IST
+ * Last Modified: 2026-11-02 10:11 IST
  */
 export function resolveSiteUrl(explicitSiteUrl?: string): string {
   let base = (explicitSiteUrl || "").trim().replace(/\/+$/, "");
@@ -33,7 +37,11 @@ export function resolveSiteUrl(explicitSiteUrl?: string): string {
 }
 
 /**
- * Resolves the primary URL of an asset located in the SharePoint SiteAssets library.
+ * What: Resolves the primary URL of an image or file stored in the SharePoint `SiteAssets` library.
+ * Why: Allows SharePoint admins to swap branding assets in `SiteAssets` without rebuilding the SPFx bundle.
+ * When: Invoked when computing asset URLs for header logos and home banner imagery.
+ * Created: 2026-11-02 10:11 IST
+ * Last Modified: 2026-11-02 10:11 IST
  */
 export function getSiteAssetUrl(
   fileName: string,
@@ -49,24 +57,33 @@ export function getSiteAssetUrl(
 }
 
 /**
- * Returns primary and fallback URLs for Vedanta logo.
+ * What: Returns the resolved SiteAssets URL (with bundled fallback) for the Vedanta company logo.
+ * Why: Centralizes logo path lookup for consistent branding across header and PDF exports.
+ * When: Called during `AppHeader` and print/PDF view rendering.
+ * Created: 2026-11-02 10:11 IST
+ * Last Modified: 2026-11-02 10:11 IST
  */
 export function getVedantaLogoUrl(siteUrl?: string): string {
   return getSiteAssetUrl(DEFAULT_SITE_ASSETS.VEDANTA_LOGO, siteUrl, vedantaLogoFallback);
 }
 
 /**
- * Returns primary and fallback URLs for Hero offshore rig image.
+ * What: Returns the resolved SiteAssets URL (with bundled fallback) for the Home hero banner image.
+ * Why: Keeps hero banner resolution decoupled from component markup and resilient in local dev mode.
+ * When: Called when rendering the Home landing banner.
+ * Created: 2026-11-02 10:11 IST
+ * Last Modified: 2026-11-02 10:11 IST
  */
 export function getHeroImageUrl(siteUrl?: string): string {
   return getSiteAssetUrl(DEFAULT_SITE_ASSETS.HERO_IMAGE, siteUrl, heroImageFallback);
 }
 
 /**
- * Creates an image error handler that automatically tries:
- * 1. `${base}/SiteAssets/${fileName}` (Direct in SiteAssets library)
- * 2. `${base}/SiteAssets/assets/${fileName}` (In an 'assets' subfolder in SiteAssets)
- * 3. `bundledFallback` (Local compiled bundle asset)
+ * What: Creates a resilient `onError` handler for `<img>` tags pointing to SharePoint `SiteAssets`.
+ * Why: Cascades automatically through primary SiteAssets path, `/assets/` subfolder, and finally the compiled local asset bundle so images never appear broken.
+ * When: Attached to header logo and home hero `<img>` elements during render.
+ * Created: 2026-11-02 10:11 IST
+ * Last Modified: 2026-11-02 10:11 IST
  */
 export function handleAssetError(
   e: React.SyntheticEvent<HTMLImageElement, Event>,

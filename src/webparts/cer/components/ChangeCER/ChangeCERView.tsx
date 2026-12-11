@@ -29,6 +29,14 @@ interface IChangeCERViewProps {
   fieldChoices?: IFieldChoices;
 }
 
+/**
+ * What: Proposal edit and revision workflow view for Draft, Sent Back, and Approved CER revisions.
+ * Why: Hydrates existing fields/attachments, preserves audit-safe snapshots when revising Approved CERs, and re-validates edits against active `SBUMaster` choices.
+ * When: Opened when clicking Edit/Change on an eligible CER (`#change/<id>`).
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const ChangeCERView: React.FC<IChangeCERViewProps> = ({
   dataService,
   currentUser,
@@ -54,6 +62,13 @@ export const ChangeCERView: React.FC<IChangeCERViewProps> = ({
   const cerNoDebounceTimer = React.useRef<any>(null);
   const initialAttachmentsRef = React.useRef<ICERAttachment[]>([]);
 
+  /**
+   * What: Fetches the target CER proposal, enforces `PermissionService.canEditCER`, and hydrates form fields and attachments.
+   * Why: Prevents direct URL deep-link tampering from loading non-editable or unauthorized CER proposals.
+   * When: Called on initial mount (`initialProposalId`) or manual CER lookup in `ChangeCERView`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
+   */
   const loadProposal = async (cerprno: string): Promise<void> => {
     // Specific mandatory validation as required by FR-02:
     if (!cerprno || !cerprno.trim()) {
@@ -442,6 +457,14 @@ export const ChangeCERView: React.FC<IChangeCERViewProps> = ({
     }, 100);
   };
 
+  /**
+   * What: Validates, sanitizes, uploads/recycles changed attachments, and saves or resubmits an existing CER proposal.
+   * Why: Preserves Approved CER revision snapshots cleanly via `archiveApprovedProposal` and restarts workflow at Level 1 on resubmission.
+   * When: Executed when clicking `Save Changes` or `Submit / Resubmit CER` in `ChangeCERView`.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
+   */
   const handleSaveChange = async (isDraft: boolean = false) => {
     if (!formData) return;
 

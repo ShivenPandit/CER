@@ -13,6 +13,13 @@ interface IPhasingSectionProps {
   isReadOnly?: boolean;
 }
 
+/**
+ * What: Section C Expenditure Phasing & Production impact table dynamically labeled for the active Indian Fiscal Year (`Till Mar`, `FY`, `Beyond FY`).
+ * Why: Standardizes multi-period Production, CAPEX, and OPEX phasing inputs and highlights mismatches vs Amount of CER.
+ * When: Rendered inside `CreateCERView` and `ChangeCERView`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const PhasingSection: React.FC<IPhasingSectionProps> = ({
   formData,
   onChange,

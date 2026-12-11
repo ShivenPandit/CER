@@ -101,6 +101,10 @@ export class SharePointOperations {
    *   - For non-idempotent operations (POST without reconciliation): DO NOT BLINDLY RETRY.
    *     The server may have already committed the write. Instead, execute reconcileFn (if supplied)
    *     or fail safely with an explicit uncertain outcome error to prevent duplicate records.
+   * When: Wraps every REST call executed through `SharePointOperations`.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   private async _executeWithRetry(
     requestFn: () => Promise<SPHttpClientResponse>,
@@ -207,8 +211,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Perform a GET request against a SharePoint REST endpoint.
-   * Returns the parsed JSON response.
+   * What: Executes a SharePoint REST `GET` request with retry protection and parses the JSON body.
+   * Why: Standardizes `odata=nometadata` Accept headers and structured HTTP error messages across read queries.
+   * When: Invoked by `getListItems`, user/group lookups, and direct REST reads.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async get<T = Record<string, unknown>>(
     endpoint: string,
@@ -236,9 +243,12 @@ export class SharePointOperations {
   }
 
   /**
-   * Perform a POST request (create) against a SharePoint REST endpoint.
-   * Returns the parsed JSON response with the created item.
-   * Non-idempotent by default unless configured or supplied with reconciliation hook.
+   * What: Executes a SharePoint REST `POST` create request with configurable idempotency/reconciliation safety.
+   * Why: Prevents accidental duplicate item creation on transient 503 drops unless a safe reconciliation callback is provided.
+   * When: Called by `createListItem` and attachment upload endpoints.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async post<T = ISPCreateResult>(
     endpoint: string,
@@ -272,14 +282,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Perform a MERGE (update) request against a SharePoint REST endpoint.
-   *
-   * IMPORTANT: SharePoint MERGE returns HTTP 204 (No Content) on success.
-   * This method correctly handles 204 by returning void instead of attempting
-   * to parse a non-existent response body.
-   *
-   * Supports optimistic concurrency via the optional `etag` parameter.
-   * If the item was modified concurrently, SharePoint responds with HTTP 412.
+   * What: Executes a SharePoint REST `MERGE` partial update request and handles HTTP 204 No Content cleanly.
+   * Why: Supports optimistic concurrency via optional `etag` (`If-Match`) and prevents JSON parse crashes on empty 204 bodies.
+   * When: Called by `updateListItem` and document library metadata tagging.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async merge(
     endpoint: string,
@@ -319,12 +326,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Perform a DELETE request against a SharePoint REST endpoint.
-   *
-   * Handles the expected response codes:
-   * - 200/204: Successfully deleted
-   * - 404: Item already deleted (treated as success)
-   * - 412: Concurrency conflict
+   * What: Executes a SharePoint REST `DELETE` request with ETag concurrency support.
+   * Why: Treats 200, 204, and 404 (already deleted) as non-fatal success while surfacing 412 concurrency conflicts.
+   * When: Invoked by `deleteListItem`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async delete(endpoint: string, etag?: string): Promise<void> {
     const ifMatchValue = etag && etag.trim() ? etag.trim() : "*";
@@ -366,8 +372,11 @@ export class SharePointOperations {
   // -----------------------------------------------------------------------
 
   /**
-   * Build the full REST API endpoint URL for a SharePoint list.
-   * Properly encodes the list name for URL safety.
+   * What: Builds the URI-encoded SharePoint REST API endpoint URL for a named list and optional suffix.
+   * Why: Safely encodes special characters in list titles (spaces, apostrophes) against single-quote OData syntax errors.
+   * When: Used internally by every list CRUD helper in `SharePointOperations`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public buildListEndpoint(listName: string, suffix?: string): string {
     const encoded = encodeURIComponent(listName).replace(/'/g, "''");
@@ -376,7 +385,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Build an OData query string from options.
+   * What: Builds a formatted OData REST query string from `ISPGetOptions`.
+   * Why: Centralizes `$select`, `$filter` URI-encoding, `$expand`, `$orderby`, and `$top` assembly consistently.
+   * When: Called internally by `getListItems` and `getAllListItems` prior to dispatching requests.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   private _buildQueryString(options: ISPGetOptions): string {
     const parts: string[] = [];
@@ -401,8 +414,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Get items from a SharePoint list with optional OData query parameters.
-   * Returns the items array (unwrapped from the `value` envelope).
+   * What: Fetches items from a SharePoint list using optional OData query parameters and unwraps `value`.
+   * Why: Applies a safe default `$top: 4800` threshold below SharePoint's 5,000-item list view threshold.
+   * When: Used across `SharePointCERDataService` when filtered list queries fit within a single page.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async getListItems<T = Record<string, unknown>>(
     listName: string,
@@ -418,11 +434,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Get ALL items from a SharePoint list, handling pagination for lists
-   * with more than 5000 items.
-   *
-   * Pattern extracted from fetchHooks.tsx getAllListItems, but using
-   * odata=nometadata format (uses `odata.nextLink` instead of `d.__next`).
+   * What: Fetches all matching items from a SharePoint list by following `@odata.nextLink` / `odata.nextLink` pagination tokens.
+   * Why: Avoids silent truncation on lists exceeding 4,800/5,000 items while using `odata=nometadata` for lower payload size.
+   * When: Called when retrieving complete list datasets such as `CERRoleMatrix`, full reports, or large audit trails.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async getAllListItems<T = Record<string, unknown>>(
     listName: string,
@@ -473,9 +489,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Create a new item in a SharePoint list.
-   * Returns the created item with its SharePoint-assigned Id.
-   * Supports retry safety options (idempotency flag and reconciliation hook).
+   * What: Creates a new SharePoint list item and returns the created record including its assigned `Id`.
+   * Why: Routes list writes through retry-aware `post()` with optional duplicate-reconciliation protection.
+   * When: Called whenever saving new proposals, history versions, approval records, SBUs, or role matrix entries.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async createListItem<T = ISPCreateResult>(
     listName: string,
@@ -487,11 +505,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Update an existing item in a SharePoint list by its numeric ID.
-   * Uses MERGE to perform a partial update (only specified fields).
-   *
-   * Supports optimistic concurrency via optional `etag`.
-   * Returns void — MERGE responses have no body (HTTP 204).
+   * What: Partially updates an existing SharePoint list item by numeric ID via REST `MERGE`.
+   * Why: Avoids overwriting unrelated columns while supporting optimistic ETag concurrency verification.
+   * When: Invoked during proposal updates, status advances, and Role Matrix edits.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async updateListItem(
     listName: string,
@@ -504,8 +522,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Delete an item from a SharePoint list by its numeric ID.
-   * Handles 204 (success), 200 (success with body), and 404 (already deleted).
+   * What: Deletes a SharePoint list item by numeric ID via REST `DELETE` with retry handling.
+   * Why: Normalizes 200, 204, and 404 responses so repeat or stale-item cleanups do not crash the UI.
+   * When: Called when removing obsolete records from SharePoint lists (e.g., Role Matrix cleanup).
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async deleteListItem(
     listName: string,
@@ -533,6 +554,10 @@ export class SharePointOperations {
    * @param fileContent - The binary content (ArrayBuffer, Blob, or File)
    * @param metadata - Optional key-value metadata fields to tag on the uploaded file
    * @returns The SharePoint item ID and server-relative URL of the uploaded file
+   * What: Uploads a binary file to a SharePoint Document Library and attaches CER metadata fields to its list item.
+   * When: Executed during proposal submission/revision whenever new file attachments are uploaded.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async uploadFileToLibrary(
     libraryName: string,
@@ -687,12 +712,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Delete (recycle) a file from a SharePoint Document Library.
-   *
-   * Sends the file to the Recycle Bin instead of permanent deletion.
-   * Fixes the fetchHooks.tsx bug where response.ok was never checked.
-   *
-   * @param serverRelativeUrl - The server-relative URL of the file
+   * What: Moves a document library file to the SharePoint Recycle Bin by its server-relative URL.
+   * Why: Preserves recoverability instead of permanent deletion and properly checks `response.ok`.
+   * When: Called when users remove existing attachments during Change CER revisions.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async recycleFile(serverRelativeUrl: string): Promise<void> {
     // Normalize: extract path from absolute URLs
@@ -763,11 +787,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Search users using ClientPeoplePickerSearchUser endpoint with tenant search fallback.
-   * Searches across tenant directory, Azure AD, UserInfoList, and SharePoint Search.
-   *
-   * @param queryString - Search string
-   * @param maxSuggestions - Maximum suggestions to return (default: 30)
+   * What: Queries SharePoint `ClientPeoplePickerSearchUser` (with tenant directory and UserInfoList fallback) for matching users.
+   * Why: Resolves directory users across Entra ID/AD and SharePoint site users reliably in people pickers.
+   * When: Invoked as users type into `DirectoryPeoplePicker` for CER Owner or Admin Role Matrix selection.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async searchPeoplePicker(
     queryString: string,
@@ -881,7 +905,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Fetch current user profile and SharePoint group memberships.
+   * What: Fetches the current SharePoint user profile (`Id`, `Title`, `Email`, `LoginName`, `IsSiteAdmin`) and expanded group memberships.
+   * Why: Supplies canonical identity attributes and Site Admin flags used for Role Matrix matching and authorization.
+   * When: Called during initial authentication bootstrap in `AuthService.resolveCurrentUser`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async getCurrentUserGroups(): Promise<{
     id: number;
@@ -921,9 +949,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Fetch users belonging to a specific SharePoint group.
-   *
-   * @param groupName - SharePoint group name (properly encoded)
+   * What: Fetches all member user records inside a named SharePoint permission group.
+   * Why: Encodes group names safely and extracts the `odata=verbose` `.d.results` array uniformly.
+   * When: Used when inspecting SharePoint group membership during auth/role checks.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async getSPGroupUsers(
     groupName: string,
@@ -951,10 +981,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Resolves a user identity to a valid SharePoint Site User ID using the supported REST ensureUser API.
-   * Includes site-context-aware in-memory caching to eliminate duplicate network round-trips.
-   *
-   * @param logonName - Email, UPN, or claims login name
+   * What: Resolves a user logon/email to a valid SharePoint Site User ID via `_api/web/ensureUser` with in-memory site-scoped caching.
+   * Why: Eliminates redundant `ensureUser` round-trips during batch saves while ensuring external/new directory users exist on the site collection.
+   * When: Called before writing SharePoint Person/User ID fields on proposals or role matrix rows.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async ensureUser(logonName: string): Promise<ISharePointUser> {
     if (!logonName || !logonName.trim()) {
@@ -1008,9 +1039,11 @@ export class SharePointOperations {
   }
 
   /**
-   * Fetch user Id by email address.
-   * Tries site collection ensureUser first (to resolve even users who haven't visited the site yet),
-   * falling back to site users query.
+   * What: Resolves a user email address to a SharePoint numeric Site User ID (`ensureUser` first, falling back to `siteusers`).
+   * Why: Person fields in SharePoint list items require numeric `<Field>Id` values, including for users who have not visited the site yet.
+   * When: Called when assigning CER Owner, Initiator, or Role Matrix Person columns.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-11 17:11 IST
    */
   public async getUserIdByEmail(email: string): Promise<number | null> {
     if (!email || !email.trim()) return null;

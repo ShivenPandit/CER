@@ -13,6 +13,13 @@ interface IBudgetJVSectionProps {
   fieldChoices?: IFieldChoices;
 }
 
+/**
+ * What: Form section capturing Corporate Budget alignment/budgeted amount and Joint Venture (JV) recoverability, share amount, and justification details.
+ * Why: Isolates Section E budget & JV compliance fields cleanly for reuse across Create, Change, and Display views.
+ * When: Rendered inside CER proposal forms and read-only detail sections.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const BudgetJVSection: React.FC<IBudgetJVSectionProps> = ({
   formData,
   onChange,

@@ -3,8 +3,11 @@
  */
 
 /**
- * Calculates the exact calendar day difference between start and completion dates.
- * Uses UTC dates to avoid any daylight savings or timezone shift quirks.
+ * What: Calculates the exact calendar day difference between start and completion dates.
+ * Why: Uses UTC midnight timestamps to avoid daylight saving or timezone shift off-by-one errors.
+ * When: Invoked during form validation and duration auto-calculation whenever start/completion dates change.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-12 12:40 IST
  */
 export function calculateExactDays(startDateStr?: string, endDateStr?: string): number {
   if (!startDateStr || !endDateStr) return 0;
@@ -23,7 +26,11 @@ export function calculateExactDays(startDateStr?: string, endDateStr?: string): 
 }
 
 /**
- * Calculates duration in months from exact days.
+ * What: Calculates approximate duration in months from an exact day count.
+ * Why: Provides a month-based equivalent using a standard 30-day divisor when month display is requested.
+ * When: Called when converting day durations for summary displays or reporting views.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-12 12:40 IST
  */
 export function calculateMonthsFromDays(days: number): number {
   if (days <= 0) return 0;
@@ -35,8 +42,11 @@ export function calculateMonthsFromDays(days: number): number {
 }
 
 /**
- * Formats duration string based on days and selected unit.
- * Default unit is 'days', displaying strictly exact days (e.g. '8 Days' or '1 Day').
+ * What: Formats a day count into a human-readable duration label (`Days` or `Months`).
+ * Why: Standardizes singular/plural duration text across View CER, Approval Queue, PDF, and Excel exports.
+ * When: Rendered on proposal headers, summary grids, and exported documents.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-12 12:40 IST
  */
 export function formatDuration(days: number, unit: "days" | "months" = "days"): string {
   if (days <= 0) return "0 Days";
@@ -72,6 +82,9 @@ export interface IPhasingPeriodLabels {
  *   - ph_till_label: "Till Mar'27"
  *   - ph_fy_label: "FY 27-28"
  *   - ph_beyond_label: "Beyond FY'28"
+ * When: Called when rendering Section C/E expenditure phasing column headers and Excel/PDF phasing tables.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-12 12:40 IST
  */
 export function getCurrentFiscalYearPhasingLabels(referenceDate: Date = new Date()): IPhasingPeriodLabels {
   const month = referenceDate.getMonth(); // 0 = Jan, 2 = Mar, 3 = Apr, 11 = Dec
@@ -92,7 +105,11 @@ export function getCurrentFiscalYearPhasingLabels(referenceDate: Date = new Date
 }
 
 /**
- * Returns the current Indian Fiscal Year string (e.g. "FY 2026-27").
+ * What: Returns the current Indian Fiscal Year string (e.g., "FY 2026-27").
+ * Why: Aligns CER reporting filters and fiscal phasing labels with the April 1 - March 31 Indian FY calendar.
+ * When: Called on proposal creation, reporting filter initialization, and audit timestamps.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-12 12:40 IST
  */
 export function getCurrentFiscalYearString(referenceDate: Date = new Date()): string {
   const month = referenceDate.getMonth(); // 0 = Jan, 3 = Apr
@@ -103,8 +120,11 @@ export function getCurrentFiscalYearString(referenceDate: Date = new Date()): st
 }
 
 /**
- * Computes the Indian Fiscal Year (e.g. "FY 2026-27") for a CER proposal based on its
- * created date, start date, ph_fy_label, or proposal number.
+ * What: Computes the Indian Fiscal Year string (e.g., `"FY 2026-27"`) for a CER proposal.
+ * Why: Derives reporting fiscal year deterministically from proposal created date, start date, saved phasing label, or proposal number.
+ * When: Invoked across Reports & Analytics charts, Excel exports, and dashboard fiscal-year groupings.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-12 12:40 IST
  */
 export function getProposalFiscalYear(proposal: {
   created_date?: string;
@@ -149,9 +169,11 @@ export function getProposalFiscalYear(proposal: {
 }
 
 /**
- * Formats an ISO timestamp or date/time string to the user's local 24-hour time (HH:mm:ss).
- * If the string is in UTC format (e.g. ISO string ending in Z or from SharePoint), it converts
- * it accurately to the user's browser local timezone.
+ * What: Formats an ISO timestamp or date/time string into local 24-hour time (`HH:mm:ss`).
+ * Why: Accurately converts SharePoint UTC ISO strings to the user's browser timezone for audit/history timestamps.
+ * When: Used in Audit Trail tables, Approval History timelines, and Status History views.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-12 12:40 IST
  */
 export function formatLocalTime(timestampOrTime?: string | Date): string {
   if (!timestampOrTime) return "";
@@ -181,8 +203,11 @@ export function formatLocalTime(timestampOrTime?: string | Date): string {
 }
 
 /**
- * Formats an ISO timestamp or date string to local calendar date (YYYY-MM-DD).
- * Converts UTC ISO dates to the user's browser local calendar date.
+ * What: Formats an ISO timestamp or date string to a local calendar date (`YYYY-MM-DD`).
+ * Why: Converts UTC SharePoint timestamps into the user's browser local calendar date consistently.
+ * When: Used across list tables, audit entries, and form date normalizations.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-12 12:40 IST
  */
 export function formatLocalDate(timestampOrDate?: string | Date): string {
   if (!timestampOrDate) return "";
@@ -210,7 +235,11 @@ export function formatLocalDate(timestampOrDate?: string | Date): string {
 }
 
 /**
- * Returns current local date (YYYY-MM-DD) and local time (HH:mm:ss) from a Date instance (defaults to now).
+ * What: Extracts local date (`YYYY-MM-DD`), local time (`HH:mm:ss`), and ISO string from a `Date`.
+ * Why: Supplies synchronized local date/time values for audit logging and SharePoint submission records.
+ * When: Called when recording approval decisions, proposal changes, or audit events.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-12 12:40 IST
  */
 export function getLocalComponents(date: Date = new Date()): { localDate: string; localTime: string; isoString: string } {
   const pad2 = (n: number | string): string => ("0" + n).slice(-2);
@@ -228,7 +257,11 @@ export function getLocalComponents(date: Date = new Date()): { localDate: string
 }
 
 /**
- * Formats a date string or Date object for Excel display as DD-MMM-YYYY (e.g. 03-Nov-2026).
+ * What: Formats a date string or `Date` for Excel export as `DD-MMM-YYYY` (e.g., `03-Nov-2026`).
+ * Why: Prevents regional MM/DD vs DD/MM ambiguity when spreadsheets are opened in Excel.
+ * When: Invoked by `ExcelExportService` and report exports for date-only columns.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-12 12:40 IST
  */
 export function formatExcelDate(dateVal?: string | Date): string {
   if (!dateVal) return "";
@@ -268,9 +301,11 @@ export function formatExcelDate(dateVal?: string | Date): string {
 }
 
 /**
- * Formats a date/timestamp string or Date object for Excel display in local user timezone as DD-MMM-YYYY HH:mm:ss.
- * (e.g. 03-Nov-2026 09:53:43). Converts UTC timestamps (like SharePoint's Created/Modified) accurately
- * to the user's local browser timezone.
+ * What: Formats a UTC timestamp or `Date` into local timezone `DD-MMM-YYYY HH:mm:ss` for Excel export.
+ * Why: Ensures SharePoint Created/Modified and approval action timestamps export cleanly in user local time.
+ * When: Called by `ExcelExportService` and Report Excel downloads.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-12 12:40 IST
  */
 export function formatExcelDateTime(timestampOrDate?: string | Date): string {
   if (!timestampOrDate) return "";

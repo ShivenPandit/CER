@@ -33,6 +33,13 @@ interface IAttachmentSectionProps {
   onUploadingChange?: (isUploading: boolean) => void;
 }
 
+/**
+ * What: Drag-and-drop and file-picker section enforcing attachment type whitelist, double-extension checks, magic-byte validation, and 25 MB total capacity.
+ * Why: Prevents unsafe or oversized files from reaching SharePoint upload pipelines while supporting download/preview/removal for Drafts and revisions.
+ * When: Rendered inside `CreateCERView`, `ChangeCERView`, and `DisplayCERView`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
+ */
 export const AttachmentSection: React.FC<IAttachmentSectionProps> = ({
   attachments,
   onAddAttachment,

@@ -668,11 +668,25 @@ export class LocalMockCERDataService implements ICERDataService {
     }
   }
 
+  /**
+   * What: Returns all active and inactive SBUs sorted by `sortOrder` and registers them in the SBU helper lookup.
+   * Why: Mirrors SharePoint `SBUMaster` behavior locally for development workbench and unit tests.
+   * When: Called on app initialization, Admin Console loads, and dropdown rendering in mock mode.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getSBUs(_forceRefresh?: boolean): Promise<ISBUItem[]> {
     registerSbuItems(this._sbus);
     return [...this._sbus].sort((a, b) => a.sortOrder - b.sortOrder);
   }
 
+  /**
+   * What: Creates a new SBU entry in mock storage with duplicate-check validation and registers it in memory.
+   * Why: Allows offline testing of dynamic SBU addition from the Admin Console without SharePoint connectivity.
+   * When: Triggered when saving the Add SBU dialog in mock mode.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async createSBU(sbu: { title: string; sbuCode?: string; isActive?: boolean; sortOrder?: number }): Promise<ISBUItem> {
     const title = String(sbu.title || "").trim();
     if (!title) {
@@ -709,6 +723,13 @@ export class LocalMockCERDataService implements ICERDataService {
     return newItem;
   }
 
+  /**
+   * What: Returns dropdown choice options (`cat`, `payable`, `cbudget`, `jv`, and active `SBUMaster` SBUs) in mock mode.
+   * Why: Matches SharePoint `getFieldChoices` return structure using dynamic local SBU definitions.
+   * When: Loaded on Create CER, Change CER, and Filter views in local workbench testing.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getFieldChoices(_forceRefresh?: boolean): Promise<IFieldChoices> {
     const activeSbus = this._sbus.filter((s) => s.isActive).map((s) => s.title);
     return {
@@ -717,10 +738,24 @@ export class LocalMockCERDataService implements ICERDataService {
     };
   }
 
+  /**
+   * What: Returns a shallow copy of all mock CER proposals persisted in memory/`localStorage`.
+   * Why: Supplies full proposal lists for My Proposals, Pending Approvals, and Reports in local mode.
+   * When: Invoked across mock dashboard and reporting views.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getAllProposals(): Promise<ICERProposal[]> {
     return [...this._proposals];
   }
 
+  /**
+   * What: Looks up a single proposal (or historical snapshot) by Proposal ID / Proposal No. from mock storage.
+   * Why: Supports `#display/<id>` and `#change/<id>` routing identically to SharePoint queries.
+   * When: Called when navigating to View CER or Change CER in mock mode.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getProposalByNumber(cerprno: string): Promise<ICERProposal | null> {
     const trimmed = (cerprno || "").trim().toUpperCase();
     const found = this._proposals.find(p =>
@@ -738,6 +773,13 @@ export class LocalMockCERDataService implements ICERDataService {
     return historyFound ? { ...historyFound } : null;
   }
 
+  /**
+   * What: Archives an approved mock proposal into `localStorage` proposal history prior to initiating a new revision.
+   * Why: Preserves V1/Vn historical audit snapshots before resetting workflow level back to Stage 1.
+   * When: Triggered by `updateProposal` when modifying an Approved CER in mock mode.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async archiveApprovedProposal(
     original: ICERProposal,
     options?: { removedAttachmentIds?: string[]; snapshotAttachments?: ICERAttachment[] }
@@ -826,6 +868,13 @@ export class LocalMockCERDataService implements ICERDataService {
     this._saveToStorage(STORAGE_KEYS.PROPOSALS_HISTORY, this._proposalsHistory);
   }
 
+  /**
+   * What: Retrieves archived mock proposal revisions optionally filtered by `cerProposalId`.
+   * Why: Populates Proposal History and Status History modals during offline testing.
+   * When: Invoked by `CERSubmissionsView` and `StatusHistoryModal` in mock mode.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getProposalHistory(cerProposalId?: string): Promise<ICERProposal[]> {
     const cleanId = (cerProposalId || "").trim().toUpperCase();
     if (!cleanId || cleanId === "ALL") {
@@ -840,6 +889,13 @@ export class LocalMockCERDataService implements ICERDataService {
       .map((p) => ({ ...p }));
   }
 
+  /**
+   * What: Returns both the active proposal and all archived historical snapshots for a CER ID in mock mode.
+   * Why: Mirrors SharePoint `getAllSubmissionsForCER` so revision selectors behave identically locally.
+   * When: Called by `DisplayCERView` and `CERSubmissionsView`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getAllSubmissionsForCER(cerProposalId: string): Promise<{ active: ICERProposal | null; history: ICERProposal[] }> {
     const cleanId = (cerProposalId || "").trim().toUpperCase();
     const active = this._proposals.find(p => {
@@ -893,6 +949,13 @@ export class LocalMockCERDataService implements ICERDataService {
   private _nextSequenceMap: Map<number, number> = new Map();
   private _sequenceLock: Promise<void> = Promise.resolve();
 
+  /**
+   * What: Allocates the next sequential `CER-YYYY-NNNN` ID locally using a serialized promise queue.
+   * Why: Prevents duplicate sequential IDs under concurrent local submissions in mock mode.
+   * When: Invoked inside `createProposal` when creating a new mock CER.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async generateProposalNumber(): Promise<string> {
     return new Promise((resolve) => {
       this._sequenceLock = this._sequenceLock.then(async () => {
@@ -919,6 +982,14 @@ export class LocalMockCERDataService implements ICERDataService {
     });
   }
 
+  /**
+   * What: Creates a new CER proposal in mock storage, writes initial audit logs, and logs notification events on submit.
+   * Why: Simulates end-to-end Draft save and Submission persistence locally with validation and sanitization.
+   * When: Called from `CreateCERView` in offline/workbench mode.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async createProposal(proposal: ICERProposal): Promise<{ success: boolean; message: string; proposal: ICERProposal }> {
     const effectiveProposalNo = (proposal.proposal_no || proposal.cerprno || "").trim();
     if (!effectiveProposalNo) {
@@ -1034,6 +1105,13 @@ export class LocalMockCERDataService implements ICERDataService {
     };
   }
 
+  /**
+   * What: Updates an existing mock CER proposal, archiving prior Approved revisions and writing audit trail diffs.
+   * Why: Replicates SharePoint update, revision archiving, and Stage 1 submission transitions offline.
+   * When: Invoked from `ChangeCERView` in local mock mode.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async updateProposal(
     updatedProposal: ICERProposal,
     user: { name: string; email: string },
@@ -1286,6 +1364,13 @@ export class LocalMockCERDataService implements ICERDataService {
     };
   }
 
+  /**
+   * What: Returns chronological audit trail entries (all or scoped to one `cerprno`) from mock storage.
+   * Why: Drives `AuditTrailView` without requiring live SharePoint lists.
+   * When: Called when viewing Audit Trail tabs in mock mode.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getAuditTrail(cerprno?: string): Promise<ICERAuditRecord[]> {
     if (cerprno) {
       const trimmed = cerprno.trim().toUpperCase();
@@ -1305,6 +1390,13 @@ export class LocalMockCERDataService implements ICERDataService {
     return [];
   }
 
+  /**
+   * What: Computes the 6 sequential workflow stages populated live with mock Role Matrix approvers filtered by SBU.
+   * Why: Mirrors SharePoint `getWorkflowLevels` per-SBU isolation for Status History, Pending Approvals, and PDFs.
+   * When: Called across UI components and tests running against `LocalMockCERDataService`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getWorkflowLevels(sbu?: string, _forceRefresh?: boolean): Promise<IWorkflowLevel[]> {
     if (this._workflowLevels && this._workflowLevels.length > 0) {
       const mapLevel = (lvl: IWorkflowLevel): IWorkflowLevel => {
@@ -1434,6 +1526,13 @@ export class LocalMockCERDataService implements ICERDataService {
     this._saveToStorage(STORAGE_KEYS.WORKFLOW_LEVELS, this._workflowLevels);
   }
 
+  /**
+   * What: Fetches recorded mock approval decisions for a specific CER proposal number.
+   * Why: Drives status timelines, stage advancement state, and approval history tables locally.
+   * When: Invoked by `DisplayCERView`, `StatusHistoryModal`, and `ApprovalHistoryView`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getApprovalDecisions(cerprno: string): Promise<IApprovalDecision[]> {
     const trimmed = cerprno.trim().toUpperCase();
     const resolved = this._proposals.find(p =>
@@ -1445,6 +1544,14 @@ export class LocalMockCERDataService implements ICERDataService {
     return this._decisions.filter(d => d.cerprno.toUpperCase() === target || d.cerprno.toUpperCase() === trimmed);
   }
 
+  /**
+   * What: Records an `Approve`, `Reject`, or `Send Back` decision in mock storage, transitions CER state, logs audit entries, and records notifications.
+   * Why: Enforces RBAC/SoD validation and multi-stage advancement rules consistently during offline execution and automated tests.
+   * When: Called from `PendingApprovalsView`, `DisplayCERView`, and workflow tests in mock mode.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async recordDecision(params: {
     cerprno: string;
     level_id: number;
@@ -1699,6 +1806,13 @@ export class LocalMockCERDataService implements ICERDataService {
     };
   }
 
+  /**
+   * What: Retrieves mock attachments associated with a CER proposal or historical revision snapshot.
+   * Why: Supports attachment viewing and version-isolated attachment lists in mock mode.
+   * When: Called on View CER and Change CER mounts.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getAttachments(
     cerprno: string,
     options?: boolean | { forceRefresh?: boolean; versionTag?: string; proposalNo?: string; proposal?: ICERProposal }
@@ -1883,6 +1997,13 @@ export class LocalMockCERDataService implements ICERDataService {
     return allCerAtts;
   }
 
+  /**
+   * What: Stores a newly uploaded attachment entry into mock storage.
+   * Why: Simulates document library upload behavior locally during offline testing.
+   * When: Triggered on proposal submit/save with pending new attachments.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async addAttachment(
     attachment: ICERAttachment,
     options?: { versionTag?: string; proposalNo?: string; overwrite?: boolean }
@@ -1931,6 +2052,13 @@ export class LocalMockCERDataService implements ICERDataService {
     return createdAtt;
   }
 
+  /**
+   * What: Removes an attachment record from mock storage and logs the deletion.
+   * Why: Replicates SharePoint attachment recycling behavior during Draft/Revision edits.
+   * When: Invoked when saving changes after removing an existing file in `ChangeCERView`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async deleteAttachment(
     id: string,
     options?: { cerprno?: string; force?: boolean; serverRelativeUrl?: string; archiveOnDelete?: boolean }
@@ -2070,6 +2198,13 @@ export class LocalMockCERDataService implements ICERDataService {
     this._saveToStorage(STORAGE_KEYS.NOTIFICATIONS, this._notifications);
   }
 
+  /**
+   * What: Searches mock directory and Role Matrix users matching a text query.
+   * Why: Enables People Picker testing locally without SharePoint Search REST endpoints.
+   * When: Called while typing in `DirectoryPeoplePicker` in mock mode.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async searchDirectoryUsers(query: string): Promise<IDirectoryUser[]> {
     const q = (query || "").trim().toLowerCase();
     if (!q || q.length < 1) {
@@ -2181,6 +2316,13 @@ export class LocalMockCERDataService implements ICERDataService {
     );
   }
 
+  /**
+   * What: Returns expanded per-SBU Role Matrix user role assignments from mock storage.
+   * Why: Exposes one logical assignment per `(user, sbu)` while maintaining one backing storage record per user.
+   * When: Called by `AuthService`, `getWorkflowLevels`, and `UserManagementTab`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getUserRoles(_forceRefresh?: boolean): Promise<IUserRoleAssignment[]> {
     return this._expandAllMockUserRoles();
   }
@@ -2218,6 +2360,13 @@ export class LocalMockCERDataService implements ICERDataService {
     });
   }
 
+  /**
+   * What: Assigns or merges an Approver/Admin role for a user scoped to a specific SBU in mock storage.
+   * Why: Preserves independent `sbuApprovalMap` levels for all other SBUs while keeping one unique record per user.
+   * When: Called when adding role assignments individually or in tests.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async assignUserRole(
     assignment: Omit<IUserRoleAssignment, "id">,
     actor: { name: string; email: string }
@@ -2361,6 +2510,13 @@ export class LocalMockCERDataService implements ICERDataService {
     return returned;
   }
 
+  /**
+   * What: Updates an existing user's roles, active status, or target SBU mapping in mock storage.
+   * Why: Keeps other SBU entries untouched while keeping synchronized SBU arrays updated.
+   * When: Called by Admin Console role edits in mock mode.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async updateUserRole(
     assignment: IUserRoleAssignment,
     actor: { name: string; email: string }
@@ -2443,6 +2599,13 @@ export class LocalMockCERDataService implements ICERDataService {
     });
   }
 
+  /**
+   * What: Revokes a user's assignments for a target SBU (or removes the full record if no roles remain) in mock storage.
+   * Why: Ensures revoking one SBU never clears the user's approvals on other SBUs or removes standalone Admin rights.
+   * When: Triggered during Role Matrix unassignment in mock mode.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async revokeUserRole(
     assignmentId: string,
     actor: { name: string; email: string }
@@ -2527,6 +2690,14 @@ export class LocalMockCERDataService implements ICERDataService {
     // In-memory mock is synchronous; no external cache layers to flush.
   }
 
+  /**
+   * What: Applies a batch of SBU Role Matrix assignments, updates, and revocations sequentially against mock storage.
+   * Why: Mirrors SharePoint `saveRoleMatrixBatch` semantics for local testing and unit verification.
+   * When: Triggered when saving an SBU row edit in `UserManagementTab` in mock mode.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async saveRoleMatrixBatch(
     operations: IRoleMatrixBatchOperation[],
     actor: { name: string; email: string }
@@ -2543,6 +2714,13 @@ export class LocalMockCERDataService implements ICERDataService {
     return this.getUserRoles(true);
   }
 
+  /**
+   * What: Migrates any legacy flat mock role records into canonical `sbuApprovalMap` JSON format.
+   * Why: Exercises migration compatibility against `LocalMockCERDataService` in tests.
+   * When: Triggered by migration tests or Admin utilities in mock mode.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async migrateLegacyRoleMatrixEntries(_actor: { name: string; email: string }): Promise<{ migratedCount: number }> {
     let migratedCount = 0;
     this._userRoles = this._userRoles.map((rec) => {
@@ -2568,10 +2746,24 @@ export class LocalMockCERDataService implements ICERDataService {
   // Administrative Audit Log
   // ---------------------------------------------------------------------------
 
+  /**
+   * What: Returns all mock administrative configuration audit entries (`ROLE_*`, `SBU_CREATED`).
+   * Why: Powers Admin Console Audit History in local workbench mode.
+   * When: Called when viewing the Admin Audit tab.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async getAdminAuditLog(): Promise<IAdminAuditRecord[]> {
     return [...this._adminAudit];
   }
 
+  /**
+   * What: Prepends a new administrative audit entry into mock storage.
+   * Why: Records Role Matrix and SBU management actions locally for audit verification.
+   * When: Called after Admin Role Matrix or SBU mutations in mock mode.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   public async logAdminAudit(record: Omit<IAdminAuditRecord, "id">): Promise<void> {
     const newRecord: IAdminAuditRecord = {
       ...record,

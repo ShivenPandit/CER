@@ -11,6 +11,13 @@ interface IBulkApprovalModalProps {
   progressText?: string;
 }
 
+/**
+ * What: Confirmation dialog enabling approvers to approve multiple selected CERs simultaneously with shared remarks.
+ * Why: Captures explicit review comments and confirmation before running sequential SharePoint stage transitions.
+ * When: Opened via the `Approve Selected` button in `PendingApprovalsView`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const BulkApprovalModal: React.FC<IBulkApprovalModalProps> = ({
   isOpen,
   onClose,
@@ -28,6 +35,13 @@ export const BulkApprovalModal: React.FC<IBulkApprovalModalProps> = ({
     0
   );
 
+  /**
+   * What: Validates confirmation comments and dispatches the parent bulk approval callback.
+   * Why: Prevents accidental empty or malformed batch execution while the modal shows progress state.
+   * When: Submitted inside `BulkApprovalModal`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
+   */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isProcessing) return;

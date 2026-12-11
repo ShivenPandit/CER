@@ -14,6 +14,13 @@ interface IHomeViewProps {
   siteUrl?: string;
 }
 
+/**
+ * What: Landing dashboard container combining the full-bleed corporate `HeroBanner` and role-filtered `HomeCardGrid`.
+ * Why: Provides a zero-clutter portal entry point sized cleanly to viewport height without vertical overflow.
+ * When: Displayed when `currentView === "home"` or clicking Home in `AppHeader`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const HomeView: React.FC<IHomeViewProps> = ({
   currentUser,
   onNavigate,

@@ -19,8 +19,11 @@ export class PermissionService {
   public static readonly AUTHORIZED_APPROVAL_HIERARCHY_EMAIL = AUTHORIZED_APPROVAL_HIERARCHY_EMAIL;
 
   /**
-   * Normalizes identity strings (emails, login names, UPNs) by trimming, lowercasing,
-   * and stripping SharePoint claims prefixes (e.g. i:0#.f|membership|).
+   * What: Normalizes identity strings (emails, UPNs, logins) by trimming, lowercasing, and stripping SharePoint claims prefixes.
+   * Why: Enables consistent case-insensitive identity matching across permissions and workflow stages.
+   * When: Called internally across all `PermissionService` authorization checks.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static normIdentity(val?: string): string {
     return (val || "")
@@ -31,8 +34,11 @@ export class PermissionService {
   }
 
   /**
-   * Normalizes display names by trimming, lowercasing, removing corporate/vendor
-   * parentheses (e.g. '(STL Digital)', '(Microlink)', '(External)'), and collapsing whitespace.
+   * What: Normalizes display names by removing corporate/vendor parenthetical tags and collapsing extra spaces.
+   * Why: Allows reliable fallback matching when directory vs SharePoint display names include partner suffixes.
+   * When: Used during `isProposalOwner`, `isProjectOwner`, and approver identity comparisons.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static cleanDisplayName(val?: string): string {
     return (val || "")
@@ -50,6 +56,9 @@ export class PermissionService {
    * - Eliminates hardcoded individual email addresses.
    * - Evaluates `user.canManageApprovalHierarchy` populated dynamically from CERRoleMatrix.
    * - Denies by default if identity is unavailable, unresolved, or inactive.
+   * When: Evaluated before rendering or executing Admin Approval Role Matrix hierarchy operations.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static canAccessApprovalHierarchy(
     user?: IAppUser | null,
@@ -80,7 +89,11 @@ export class PermissionService {
   }
 
   /**
-   * Checks if user has a specific role (checks active roles array or primary role)
+   * What: Checks whether an active user holds the specified primary or secondary `UserRole`.
+   * Why: Evaluates role membership uniformly across Admin, Approver, and Finance/Audit privileges.
+   * When: Invoked across route guards, view permissions, and UI component gates.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static hasRole(user: IAppUser, role: UserRole): boolean {
     if (!user || !user.is_active) return false;
@@ -97,6 +110,10 @@ export class PermissionService {
    * 2. Corporate dual-identifier alias matching across @cairnindia.com and @vedanta.co.in.
    * 3. Normalized display names (strips vendor/partner parentheses e.g. "(Microlink)", "(External)").
    * 4. Created By matches against user name, email, or login.
+   * When: Checked in `canViewCER`, `canEditCER`, and `My CER Proposals` visibility filters.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static isProposalOwner(proposal: ICERProposal, user?: IAppUser | null): boolean {
     if (!proposal || !user || !user.is_active) {
@@ -186,8 +203,11 @@ export class PermissionService {
   }
 
   /**
-   * Specifically checks whether the user is the designated Project Owner (proposal.owner_email or proposal.owname).
-   * Does NOT consider proposal creator/initiator as the project owner unless they are explicitly designated as the owner.
+   * What: Evaluates whether the user is strictly the designated Project Owner (`owner_email` or `owname`).
+   * Why: Distinguishes Level 2 CER Owner approval authority from the proposal Initiator (`created_by`) to preserve Segregation of Duties.
+   * When: Invoked in `canApproveCER` and `canViewCER` during Stage 2 evaluation.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static isProjectOwner(proposal: ICERProposal, user: IAppUser): boolean {
     if (!proposal || !user || !user.is_active) return false;
@@ -251,6 +271,10 @@ export class PermissionService {
    * - Currently pending Approver(s) on the active stage (including Level 2 Project Owner)
    * - Prior Approvers who recorded a decision on the proposal
    * - Matrix Approvers assigned to the proposal's SBU (non-Draft proposals)
+   * When: Enforced when opening View CER (`DisplayCERView`), Status History, and downloads to prevent IDOR access.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static canViewCER(
     proposal?: ICERProposal | null,
@@ -378,8 +402,11 @@ export class PermissionService {
   }
 
   /**
-   * Checks if user has permission to view their submitted requests ("my-proposals").
-   * All authenticated users can view My CER Proposals (filtered to their owned records).
+   * What: Checks whether an authenticated user can access the My CER Proposals view.
+   * Why: Allows all active users to view proposals they initiated or own while data filtering limits returned rows.
+   * When: Evaluated during sidebar/home routing and `CER.tsx` view authorization.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static canViewMyRequests(user?: IAppUser | null, hasOwnedProposals?: boolean): boolean {
     if (!user || !user.is_active) return false;
@@ -387,9 +414,11 @@ export class PermissionService {
   }
 
   /**
-   * Checks if user has permission to view "Pending Approvals".
-   * All authenticated users can access the Pending Approvals page.
-   * Data-level filtering ensures they only see proposals they are authorized to approve.
+   * What: Checks whether an authenticated user can access the Pending Approvals queue view.
+   * Why: Allows entry to Pending Approvals while Stage/SBU filtering restricts visible items to authorized proposals only.
+   * When: Evaluated during navigation guards and sidebar rendering.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static canViewApprovals(user?: IAppUser | null, hasApprovalAuth?: boolean): boolean {
     if (!user || !user.is_active) return false;
@@ -397,8 +426,11 @@ export class PermissionService {
   }
 
   /**
-   * Checks if user has permission to view Reports & Analytics.
-   * All authenticated users have access to reports.
+   * What: Checks whether an active user can open Reports & Analytics.
+   * Why: Grants visibility into Reports & Analytics while underlying record visibility respects user permissions.
+   * When: Evaluated in `canAccessView` and Home/Sidebar navigation.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static canViewReports(user?: IAppUser | null): boolean {
     if (!user || !user.is_active) return false;
@@ -406,7 +438,11 @@ export class PermissionService {
   }
 
   /**
-   * Verifies if user has permission to navigate to a specific view
+   * What: Central route-level authorization gate checking whether a user may navigate to a named app view.
+   * Why: Prevents URL hash tampering (`#admin`, etc.) from exposing restricted views without required roles.
+   * When: Invoked on every route transition and deep-link load in `CER.tsx`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static canAccessView(
     view: NavView,
@@ -453,8 +489,11 @@ export class PermissionService {
   }
 
   /**
-   * Rule: Initiator / CER Owner can edit only proposals they own, in Draft, Revised, or Approved status.
-   * Modifying URL alone cannot grant edit rights to another user's proposal.
+   * What: Enforces edit/revision authorization so only the owner/initiator can modify Draft, Revised, or Approved proposals.
+   * Why: Blocks unauthorized URL manipulation (`#change/<id>`) on in-flight or unowned CER proposals.
+   * When: Checked before opening Change CER (`ChangeCERView`) and executing updates/revisions.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static canEditCER(proposal: ICERProposal, user: IAppUser): IActionAuthResult {
     if (!user || !user.is_active) {
@@ -506,6 +545,10 @@ export class PermissionService {
    * or are the designated Project Owner.
    * Segregation of Duties: A user CANNOT approve a proposal they created/initiated on non-owner stages.
    * Finance/Audit cannot approve proposals.
+   * When: Checked in Pending Approvals filtering, View CER approval buttons, and `recordDecision` enforcement.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static canApproveCER(
     proposal: ICERProposal,
@@ -657,7 +700,11 @@ export class PermissionService {
   }
 
   /**
-   * Admin Console access check (Restricted strictly to users with active "Admin" role in CERRoleMatrix)
+   * What: Restricts Admin Console access strictly to active Admin users in `CERRoleMatrix`.
+   * Why: Protects role matrix editing, SBU configuration, and admin audit logs from non-privileged users.
+   * When: Checked in navigation cards, sidebar visibility, and `canAccessView("admin")`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static canAccessAdmin(user?: IAppUser | null): boolean {
     if (!user || !user.is_active) return false;
@@ -665,7 +712,11 @@ export class PermissionService {
   }
 
   /**
-   * Proposal Creation check (All active authenticated users can create proposals)
+   * What: Checks whether an active authenticated user may initiate a new CER proposal.
+   * Why: Gates Create CER actions behind valid active authentication state.
+   * When: Checked on Home/Sidebar Create CER entries and Create route guard.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static canCreateCER(user?: IAppUser | null): boolean {
     if (!user || !user.is_active) return false;
@@ -673,7 +724,11 @@ export class PermissionService {
   }
 
   /**
-   * Role Management authorization check (Admin only)
+   * What: Authorizes Role Matrix mutations (`assign`, `update`, `revoke`, SBU creation) strictly for active Admins.
+   * Why: Enforces separation between general users and system role administrators.
+   * When: Checked prior to rendering and saving Role Matrix changes in Admin Console.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
    */
   public static canManageRoles(user?: IAppUser | null): boolean {
     if (!user || !user.is_active) return false;

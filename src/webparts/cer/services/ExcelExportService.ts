@@ -19,31 +19,53 @@ export interface IExcelExportFilterOptions {
   dateTo?: string;
 }
 
+/**
+ * What: Client-side Excel export service generating formula-safe `.xlsx` workbooks for single CERs and filtered report sets.
+ * Why: Standardizes column ordering, local timezone timestamps, fiscal phasing headers, and CWE-1236 formula sanitization across exports.
+ * When: Triggered from View CER, My Proposals, and Reports & Analytics Excel export buttons.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-24 14:28 IST
+ */
 export class ExcelExportService {
   /**
-   * Sanitizes strings to prevent Spreadsheet Formula Injection (CSV / XLS injection attacks - CWE-1236)
+   * What: Neutralizes spreadsheet formula injection triggers (`=`, `+`, `-`, `@`, `\t`, `\r`) via `disarmFormulaInjection`.
+   * Why: Protects Excel consumers against CWE-1236 CSV/XLS formula execution payloads.
+   * When: Applied to text fields inside `mapProposalToExportRow`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static sanitizeFormula(value: any): any {
     return disarmFormulaInjection(value);
   }
 
   /**
-   * Formats a date value for Excel display as DD-MMM-YYYY (e.g. 03-Nov-2026).
+   * What: Formats a date value as `DD-MMM-YYYY` for unambiguous Excel display.
+   * Why: Prevents regional locale parsing swaps between day and month when opened in Excel.
+   * When: Called on start date, completion date, and date-only export columns.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static formatExcelDate(value?: string | Date): string {
     return formatExcelDate(value);
   }
 
   /**
-   * Formats a date/timestamp for Excel display in local user timezone as DD-MMM-YYYY HH:mm:ss.
+   * What: Formats a UTC timestamp into local browser timezone `DD-MMM-YYYY HH:mm:ss` for Excel cells.
+   * Why: Displays accurate local created/modified and decision timestamps in exported sheets.
+   * When: Called on timestamp export columns (`Created Date`, `Sanctioned Date`, etc.).
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static formatExcelDateTime(value?: string | Date): string {
     return formatExcelDateTime(value);
   }
 
   /**
-   * Exports a single CER proposal with full financial, phasing, and cost details aligned
-   * with SHAREPOINT_LISTS_AND_COLUMNS_SETUP.md (FR-10)
+   * What: Exports a single CER proposal summary into a standalone `.xlsx` download.
+   * Why: Gives proposal owners and approvers an offline spreadsheet snapshot aligned with all SharePoint columns.
+   * When: Triggered from the View CER header `Download Excel` action.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static exportSingleProposal(proposal: ICERProposal): void {
     const p: any = proposal;
@@ -59,9 +81,12 @@ export class ExcelExportService {
   }
 
   /**
-   * Transforms proposal raw data into clean export row format with formula sanitization.
-   * Exports all 55+ detailed columns covering identification, economics, schedules,
-   * corporate budget, joint venture details, phasing, cost breakdown, remarks, and workflow tracking.
+   * What: Maps an `ICERProposal` (or raw SharePoint object) into a 55+ column formula-sanitized Excel row dictionary.
+   * Why: Ensures single-CER exports and bulk Report exports produce identical schema columns and formatting.
+   * When: Invoked by `exportSingleProposal` and `exportFilteredReports`.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static mapProposalToExportRow(raw: any): Record<string, any> {
     const cerProposalId = raw.cer_proposal_id || raw.cerPrNo || raw.cerprno || raw.Title || "";
@@ -166,8 +191,11 @@ export class ExcelExportService {
   }
 
   /**
-   * Asynchronous chunked Excel export for large datasets (up to 25,000+ items).
-   * Yields execution to the browser event loop periodically to prevent UI thread freezing.
+   * What: Exports a large dataset to Excel in asynchronous 100-row chunks while reporting progress.
+   * Why: Yields control to the browser event loop between chunks so large 25,000+ row exports do not freeze the UI thread.
+   * When: Called by `exportAllMatchingProposalsAsync` on large report downloads.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static async exportProposalListAsync(
     proposals: ICERProposal[],
@@ -200,8 +228,11 @@ export class ExcelExportService {
   }
 
   /**
-   * Exports an array of CER proposals for the Reports module (FR-04, FR-10)
-   * aligned with SHAREPOINT_LISTS_AND_COLUMNS_SETUP.md
+   * What: Synchronously exports an array of CER proposals into a downloadable `.xlsx` report workbook.
+   * Why: Standardizes multi-proposal spreadsheet formatting aligned with SharePoint column definitions.
+   * When: Invoked for quick filtered dataset exports in My Proposals and Reports views.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static exportProposalList(proposals: ICERProposal[], reportTitle: string = "CERProposals_Report"): void {
     if (!proposals || proposals.length === 0) {
@@ -227,6 +258,9 @@ export class ExcelExportService {
    * using pagination / continuation links until all records are retrieved, then applies
    * active filters, sanitizes spreadsheet formulas against CSV/XLS injection, and writes
    * the complete Excel spreadsheet.
+   * When: Executed when users click `Export All` in `ReportsView` while paginated view buffers only show one slice.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static async exportAllMatchingProposalsAsync(
     dataService: ICERDataService,

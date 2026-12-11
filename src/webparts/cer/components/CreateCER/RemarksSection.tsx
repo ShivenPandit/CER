@@ -13,6 +13,13 @@ interface IRemarksSectionProps {
   isReadOnly?: boolean;
 }
 
+/**
+ * What: Narrative remarks and revision reason form section with live word/character guidance and script-injection validation hints.
+ * Why: Captures proposal remarks, JV remarks, and revision justifications uniformly across creation and resubmission flows.
+ * When: Rendered inside `CreateCERView` and `ChangeCERView`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const RemarksSection: React.FC<IRemarksSectionProps> = ({
   formData,
   onChange,

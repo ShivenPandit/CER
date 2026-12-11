@@ -67,7 +67,11 @@ export interface IBatchValidationResult<T> {
 }
 
 /**
- * Formats a byte number into a clean human-readable string (e.g. "12.4 MB", "450 KB", "0 B").
+ * What: Formats a byte count into a human-readable size label (e.g., `"12.4 MB"`, `"450 KB"`, `"0 B"`).
+ * Why: Displays intuitive file size limits and validation feedback to users in Attachment controls.
+ * When: Called inside `AttachmentSection` and attachment validation error messages.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function formatBytes(bytes: number): string {
   if (bytes <= 0 || isNaN(bytes)) return "0 B";
@@ -77,7 +81,11 @@ export function formatBytes(bytes: number): string {
 }
 
 /**
- * Sanitizes an attachment filename by removing path traversal sequences and control characters.
+ * What: Sanitizes an uploaded attachment filename by stripping path traversal sequences and control characters.
+ * Why: Prevents SharePoint upload errors and path-injection payloads via crafted filenames.
+ * When: Executed before validating or uploading files in `AttachmentSection` and data services.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function sanitizeAttachmentFileName(fileName: string): string {
   const base = String(fileName || "")
@@ -90,7 +98,11 @@ export function sanitizeAttachmentFileName(fileName: string): string {
 }
 
 /**
- * Checks whether a filename contains a dangerous disguised double extension (e.g. "Webex.exe.pdf", "shell.html.png").
+ * What: Detects disguised double extensions in filenames (e.g., `"Webex.exe.pdf"`, `"shell.html.png"`).
+ * Why: Mitigates social-engineering and content-sniffing bypasses where an executable extension precedes an allowed one.
+ * When: Invoked during `isFileTypeAllowed` and `validateAttachment` checks on file selection.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function hasDangerousDoubleExtension(fileName: string): boolean {
   const base = sanitizeAttachmentFileName(fileName).toLowerCase();
@@ -107,8 +119,11 @@ export function hasDangerousDoubleExtension(fileName: string): boolean {
 }
 
 /**
- * Checks if a file's extension and MIME type are strictly supported.
- * Never permits disallowed extensions (such as .exe or .html) even if MIME is spoofed.
+ * What: Checks whether a file's extension and MIME type match the allowed document/image whitelist.
+ * Why: Rejects unsafe or unsupported file formats (`.exe`, `.html`, etc.) even when MIME headers are spoofed.
+ * When: Called synchronously during attachment validation prior to magic-byte inspection.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function isFileTypeAllowed(fileName: string, mimeType?: string): boolean {
   const cleanName = sanitizeAttachmentFileName(fileName).toLowerCase();
@@ -132,7 +147,11 @@ export function isFileTypeAllowed(fileName: string, mimeType?: string): boolean 
 }
 
 /**
- * Extracts extension from file name.
+ * What: Extracts the lowercase file extension (with leading dot) from a filename.
+ * Why: Normalizes extension comparisons across allow-lists and magic-byte rules.
+ * When: Called across all attachment validation helpers.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function getFileExtension(fileName: string): string {
   const idx = fileName.lastIndexOf(".");
@@ -140,8 +159,12 @@ export function getFileExtension(fileName: string): string {
 }
 
 /**
- * Checks magic bytes (file header signature) to verify file content matches its declared extension
- * and blocks disguised executables (MZ, ELF, Mach-O) or active scripts/HTML payloads.
+ * What: Inspects leading binary magic bytes to verify file content matches its declared extension and blocks disguised executables (`MZ`, `ELF`, `Mach-O`) or active HTML/script payloads.
+ * Why: Enforces defense-in-depth beyond file extension and MIME checks, which attackers can trivially spoof on upload.
+ * When: Executed on file selection (`validateFileHeaderFromBlob`) and before persistence.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function verifyFileMagicBytes(bytes: Uint8Array, fileName: string): IFileValidationResult {
   const ext = getFileExtension(sanitizeAttachmentFileName(fileName));
@@ -293,7 +316,11 @@ export function verifyFileMagicBytes(bytes: Uint8Array, fileName: string): IFile
 }
 
 /**
- * Decodes the leading bytes of a Base64 string or Data URL for magic-byte verification.
+ * What: Decodes the leading bytes of a Base64 string or Data URL into a `Uint8Array`.
+ * Why: Allows magic-byte header validation for attachments serialized in mock storage or draft payloads.
+ * When: Invoked before verifying signatures on base64-encoded file payloads.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function decodeBase64PrefixBytes(dataOrUrl: string, maxChars: number = 128): Uint8Array | null {
   if (!dataOrUrl || typeof dataOrUrl !== "string") return null;
@@ -332,7 +359,11 @@ export function decodeBase64PrefixBytes(dataOrUrl: string, maxChars: number = 12
 }
 
 /**
- * Reads the file header slice from a browser Blob/File and validates magic bytes.
+ * What: Reads the leading byte header from a browser `Blob`/`File` and runs magic-byte verification.
+ * Why: Avoids loading full multi-megabyte attachments into memory just to validate file signatures.
+ * When: Awaited in `AttachmentSection` asynchronously when users pick files to attach.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export async function validateFileHeaderFromBlob(blob: Blob, fileName: string): Promise<IFileValidationResult> {
   if (!blob || blob.size === 0) {
@@ -364,7 +395,11 @@ export async function validateFileHeaderFromBlob(blob: Blob, fileName: string): 
 }
 
 /**
- * Validates a single file against per-file size limit, total remaining capacity, duplicate status, and file type.
+ * What: Validates a single attachment against file type, double-extension, per-file size limit, duplicate name, and remaining total capacity.
+ * Why: Centralizes all synchronous upload guardrails so Create/Change CER and SharePoint upload share identical checks.
+ * When: Called for individual files or inside `validateBatchAttachments`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function validateAttachment(
   file: { name: string; size: number; type?: string; data_url?: string },
@@ -441,7 +476,11 @@ export function validateAttachment(
 }
 
 /**
- * Validates a batch of files selected at once, ensuring sequential capacity calculation.
+ * What: Validates a batch of selected attachment files sequentially while tracking cumulative remaining size capacity.
+ * Why: Prevents multi-file drag/drop batches from exceeding the total 25 MB budget across files.
+ * When: Invoked when a user drops or selects multiple files in `AttachmentSection`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function validateBatchAttachments<T extends { name: string; size: number; type?: string }>(
   incomingFiles: T[],

@@ -45,6 +45,13 @@ function getPageNumbers(currentPage: number, totalPages: number): (number | "...
   return [1, "...", safeCurrent - 1, safeCurrent, safeCurrent + 1, "...", safeTotal];
 }
 
+/**
+ * What: Shared accessible table pagination footer showing current record slice, page numbers, Previous/Next controls, and responsive compact ellipsis.
+ * Why: Pairs directly with `useDynamicPagination` across My Proposals, Pending Approvals, Reports, and Audit tables.
+ * When: Rendered beneath every paginated data table in the portal.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const DataTablePagination: React.FC<IDataTablePaginationProps> = ({
   currentPage,
   totalPages,

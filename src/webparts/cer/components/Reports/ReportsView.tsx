@@ -36,6 +36,14 @@ export interface IReportsViewProps {
 
 export type ReportTabType = "dashboard" | "proposal-list";
 
+/**
+ * What: Reports & Analytics portal container providing interactive KPIs/charts (`ReportDashboard`) and searchable/exportable tabular listings (`ReportProposalList`).
+ * Why: Centralizes dataset loading, dynamic `SBUMaster` filter choices, cross-filtering, and full paginated Excel export (`exportAllMatchingProposalsAsync`).
+ * When: Rendered when navigating to `#reports`.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const ReportsView: React.FC<IReportsViewProps> = ({
   proposals,
   currentUser,
@@ -253,6 +261,13 @@ export const ReportsView: React.FC<IReportsViewProps> = ({
     });
   }, [matchingCriteriaListProposals, listStatusFilter]);
 
+  /**
+   * What: Exports all matching CER proposals (beyond the currently rendered UI page) to a sanitized `.xlsx` workbook via chunked async export.
+   * Why: Guarantees filtered Excel reports include every matching enterprise record without freezing the UI thread.
+   * When: Clicked via the `Export Excel` button in `ReportsView`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
+   */
   const handleExportExcel = async () => {
     const toastId = toast.loading("Initializing export...", "Exporting Excel");
     try {

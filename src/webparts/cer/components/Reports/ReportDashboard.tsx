@@ -23,6 +23,13 @@ export interface IReportDashboardProps {
   sbuFilter?: string;
 }
 
+/**
+ * What: Executive KPI and analytical charts dashboard summarizing CER volume, status distribution, monthly trends, SBU spend, and active workflow stage bottlenecks.
+ * Why: Enables leadership to inspect portfolio spend and stage latency interactively via chart cross-filters.
+ * When: Active on the Analytics Dashboard tab inside `ReportsView`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const ReportDashboard: React.FC<IReportDashboardProps> = ({
   proposals,
   financialYearFilter = "ALL",

@@ -40,6 +40,13 @@ export interface IStatusDoughnutProps {
   proposals: ICERProposal[];
 }
 
+/**
+ * What: Doughnut chart visualizing CER count distribution across workflow statuses.
+ * Why: Highlights approval throughput vs Draft/Sent Back/Rejected proportions at a glance.
+ * When: Rendered inside `ReportDashboard`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const StatusDoughnutChart: React.FC<IStatusDoughnutProps> = ({ proposals }) => {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
@@ -237,6 +244,13 @@ export interface IMonthlyTrendProps {
   proposals: ICERProposal[];
 }
 
+/**
+ * What: Monthly submission and sanction count/amount trend chart across Indian fiscal months.
+ * Why: Reveals seasonal CAPEX submission velocity and sanction patterns over time.
+ * When: Rendered inside `ReportDashboard`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const MonthlyTrendChart: React.FC<IMonthlyTrendProps> = ({ proposals }) => {
   const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
 
@@ -481,6 +495,13 @@ export interface ISbuBarChartProps {
   proposals: ICERProposal[];
 }
 
+/**
+ * What: Horizontal/vertical bar chart breaking down CER proposal counts by dynamic `SBUMaster` Business Unit.
+ * Why: Compares capital request volume across SBUs dynamically, including any newly added SBUs.
+ * When: Rendered inside `ReportDashboard`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const SbuBarChart: React.FC<ISbuBarChartProps> = ({ proposals }) => {
   const sbuNames = React.useMemo(() => {
     const set = new Set<string>();
@@ -599,6 +620,13 @@ export interface IFinancialSbuProps {
   proposals: ICERProposal[];
 }
 
+/**
+ * What: Stacked financial bar chart comparing total CER capital requested vs sanctioned spend per SBU.
+ * Why: Quantifies budget commitment and pending approval exposure by Business Unit.
+ * When: Rendered inside `ReportDashboard`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const FinancialSbuBarChart: React.FC<IFinancialSbuProps> = ({ proposals }) => {
   const sbuNames = React.useMemo(() => {
     const set = new Set<string>();
@@ -736,6 +764,13 @@ export const FinancialSbuBarChart: React.FC<IFinancialSbuProps> = ({ proposals }
 // ---------------------------------------------------------------------------
 // Helper: Resolve Approval Stage Level (1 to 6)
 // ---------------------------------------------------------------------------
+/**
+ * What: Maps a proposal's current stage string/number cleanly to a canonical 1–6 workflow level integer.
+ * Why: Normalizes legacy or text stage labels so active bottleneck charts group proposals reliably.
+ * When: Invoked by `WorkflowStageChart` while bucketing `In Approval` proposals.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const resolveProposalStageLevel = (p: ICERProposal): number => {
   const role = (p.pending_with_role || "").toLowerCase().trim();
 
@@ -770,6 +805,13 @@ export interface IWorkflowStageProps {
   proposals: ICERProposal[];
 }
 
+/**
+ * What: Bar chart showing active `In Approval` CER volume sitting at each approval tier (L1 Finance through L6 VOGL CEO).
+ * Why: Identifies workflow queue bottlenecks across organizational approval levels.
+ * When: Rendered inside `ReportDashboard`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const WorkflowStageChart: React.FC<IWorkflowStageProps> = ({ proposals }) => {
   const inApprovalProps = proposals.filter((p) => {
     const s = (p.status || "").toLowerCase().trim();

@@ -41,6 +41,13 @@ interface IProposalHistoryModalProps {
   initialHistory?: ICERProposal[];
 }
 
+/**
+ * What: Modal dialog displaying archived historical snapshots (`V1`, `V2`, ...) of a revised CER proposal with version-scoped attachments and PDF download.
+ * Why: Gives owners, approvers, and auditors side-by-side access to what changed before an Approved CER was revised.
+ * When: Opened from the `Proposal History` button in `DisplayCERView`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
+ */
 export const ProposalHistoryModal: React.FC<IProposalHistoryModalProps> = ({
   isOpen,
   onClose,

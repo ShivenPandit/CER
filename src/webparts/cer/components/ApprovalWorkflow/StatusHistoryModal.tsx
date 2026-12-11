@@ -147,6 +147,10 @@ export function formatVersionDate(timestamp?: string | Date): string {
  * Splits a version's sequential decisions into approval iteration runs.
  * When a level is sent back and the proposal is subsequently retriggered / resubmitted,
  * each run is isolated so that the active retriggered workflow appears on top and the prior sent-back run appears below.
+ * What: Partitions a CER version's approval decision log into sequential workflow iteration runs delimited by Send Back actions.
+ * When: Called while constructing Status & Approval History iteration tables in `StatusHistoryModal`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function splitDecisionsIntoIterations(
   versionDecisions: IApprovalDecision[],
@@ -265,6 +269,10 @@ export function splitDecisionsIntoIterations(
 
 /**
  * Helper to safely extract an approver's display name from an IUserRoleAssignment or generic user object.
+ * What: Normalizes approver display names cleanly from role assignment items or fallback fields.
+ * When: Used when rendering Pending and Not Started live approver names in Status History and PDFs.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function getApproverDisplayName(a: any): string {
   if (!a) return "";
@@ -282,6 +290,10 @@ export function getApproverDisplayName(a: any): string {
 
 /**
  * Builds table row definitions for all 6 fixed workflow levels for a given iteration run.
+ * Why: Populates both Pending and Not Started stages in the Active Workflow Cycle with live Role Matrix approver names (or CER Owner for Level 2).
+ * When: Executed per version iteration inside `StatusHistoryModal`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function buildTableRowsForIteration(
   iteration: IIterationRun,
@@ -479,6 +491,10 @@ export function buildTableRowsForIteration(
  * 2. Layer 2 (Archive Boundaries): Segments unversioned decisions by historical snapshot archive timestamps.
  * 3. Layer 3 (Cycle Sequence): Fallback segmentation based on sequential approval lifecycle runs.
  * NOTE: Never splices or steals decisions across versions to prevent timestamp inversions.
+ * What: Strictly partitions approval decisions to their originating proposal revision (`V1`, `V2`, ... `Active Cycle`) by timestamp boundaries.
+ * When: Executed in `StatusHistoryModal` prior to splitting each version into workflow iterations.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
  */
 export function partitionDecisionsByVersion(
   allDecisions: IApprovalDecision[],
@@ -624,6 +640,14 @@ export interface IViewingCommentsData {
   remarks: string;
 }
 
+/**
+ * What: Modal dialog rendering versioned Status & Approval History timelines across Active and Archived CER cycles.
+ * Why: Fetches SBU-scoped live workflow levels and historical revisions so Pending and Not Started stages show current approver names.
+ * When: Opened from View CER (`Status History`) or My Proposals rows.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
+ */
 export const StatusHistoryModal: React.FC<IStatusHistoryModalProps> = ({
   isOpen,
   onClose,

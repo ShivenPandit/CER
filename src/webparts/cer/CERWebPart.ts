@@ -46,6 +46,13 @@ export default class CERWebPart extends BaseClientSideWebPart<ICERWebPartProps> 
   private _domObserver: MutationObserver | null = null;
   private _injectedStyleElement: HTMLStyleElement | null = null;
 
+  /**
+   * What: Queries the SharePoint REST API for the current user's profile ID, email, Site Admin flag, and SharePoint group memberships.
+   * Why: Provides authoritative SharePoint user identity and group context at startup before role matrix resolution runs.
+   * When: Invoked once during WebPart initialization inside onInit().
+   * Created By: Shiven Pandit | Created: 2026-10-27 15:43 IST
+   * Modified By: Shiven Pandit | Last Modified: 2026-12-11 12:30 IST
+   */
   public async getCurrentUserGroups(
     requester: SPHttpClient,
     siteUrl: string,
@@ -93,6 +100,12 @@ export default class CERWebPart extends BaseClientSideWebPart<ICERWebPartProps> 
     }
   }
 
+  /**
+   * What: Initializes SharePoint shell chrome suppression styles, mutation observers, and user identity loading.
+   * Why: Ensures the CER SPA occupies a clean full-bleed viewport without flickering SharePoint headers/footers.
+   * When: Called automatically by SPFx lifecycle prior to the first render().
+   * Created: 2026-10-27 15:43 IST | Last Modified: 2026-12-11 12:30 IST
+   */
   protected async onInit(): Promise<void> {
     await super.onInit();
 
@@ -115,6 +128,13 @@ export default class CERWebPart extends BaseClientSideWebPart<ICERWebPartProps> 
     );
   }
 
+  /**
+   * What: Mounts and renders the root React 18 `<CER />` component inside the SPFx DOM container.
+   * Why: Passes SharePoint site context, HTTP client, and authenticated user properties into the React application.
+   * When: Called by SPFx on initial mount and whenever WebPart properties or viewport constraints trigger a re-render.
+   * Created By: Shiven Pandit | Created: 2026-10-27 15:43 IST
+   * Modified By: Shiven Pandit | Last Modified: 2026-12-11 12:30 IST
+   */
   public render(): void {
     this.domElement.style.setProperty("display", "flex", "important");
     this.domElement.style.setProperty("flex-direction", "column", "important");
@@ -154,6 +174,12 @@ export default class CERWebPart extends BaseClientSideWebPart<ICERWebPartProps> 
     this._root.render(element);
   }
 
+  /**
+   * What: Forces full-bleed width, opacity, and background alignment across parent SharePoint CanvasZone/ControlZone wrappers.
+   * Why: Prevents SharePoint modern page grid containers from constraining or clipping wide CER tables and dashboards.
+   * When: Executed on render(), window resize, and DOM mutations inside _setupDomObserver().
+   * Created: 2026-10-27 15:43 IST | Last Modified: 2026-12-11 12:30 IST
+   */
   private _enforceFullBleed(): void {
     try {
       // Ensure SharePoint page root and app container are visible and full-bleed
@@ -201,6 +227,12 @@ export default class CERWebPart extends BaseClientSideWebPart<ICERWebPartProps> 
     }
   }
 
+  /**
+   * What: Injects a scoped `<style>` element hiding SharePoint suite bars, side navs, search boxes, and page footers.
+   * Why: Delivers an immersive enterprise application layout without modifying tenant master pages.
+   * When: Called once synchronously inside onInit() before first paint.
+   * Created: 2026-10-27 15:43 IST | Last Modified: 2026-12-11 12:30 IST
+   */
   private _injectHideStyles(): void {
     const selectors = [
       "#spTopPlaceholder",
@@ -389,6 +421,12 @@ export default class CERWebPart extends BaseClientSideWebPart<ICERWebPartProps> 
     document.head.appendChild(this._injectedStyleElement);
   }
 
+  /**
+   * What: Attaches a MutationObserver on document.body to keep SharePoint chrome hidden and canvas margins reset.
+   * Why: SharePoint client-side navigation asynchronously re-injects suite bars and padding after SPA route transitions.
+   * When: Started once during onInit() and disconnected during onDispose().
+   * Created: 2026-10-27 15:43 IST | Last Modified: 2026-12-11 12:30 IST
+   */
   private _setupDomObserver(): void {
     const hideExtraNodes = (): void => {
       // Hide specific chrome elements directly without hiding their parent container
@@ -440,6 +478,12 @@ export default class CERWebPart extends BaseClientSideWebPart<ICERWebPartProps> 
     });
   }
 
+  /**
+   * What: Applies SharePoint theme semantic CSS variables to the WebPart root element.
+   * Why: Supports SPFx theme contract compliance whenever a tenant theme changes.
+   * When: Invoked by SPFx host when theme tokens initialize or update.
+   * Created: 2026-10-27 15:43 IST | Last Modified: 2026-12-11 12:30 IST
+   */
   protected onThemeChanged(currentTheme: IReadonlyTheme | undefined): void {
     if (!currentTheme) {
       return;
@@ -461,6 +505,12 @@ export default class CERWebPart extends BaseClientSideWebPart<ICERWebPartProps> 
     }
   }
 
+  /**
+   * What: Disconnects the DOM MutationObserver, removes injected `<style>` rules, and unmounts the React 18 root.
+   * Why: Prevents memory leaks and orphaned DOM overrides when navigating away from the modern SharePoint page.
+   * When: Invoked automatically by SPFx when the WebPart is disposed.
+   * Created: 2026-10-27 15:43 IST | Last Modified: 2026-12-11 12:30 IST
+   */
   protected onDispose(): void {
     // 1. Disconnect DOM observer
     if (this._domObserver) {

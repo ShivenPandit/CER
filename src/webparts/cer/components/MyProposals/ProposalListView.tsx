@@ -25,6 +25,13 @@ interface IProposalListViewProps {
   onCancel?: () => void;
 }
 
+/**
+ * What: User's personal `My CER Proposals` table view supporting search, status filtering, pagination, View, Edit, and History actions.
+ * Why: Lets owners and initiators track only their own Draft, In Approval, Sent Back, Approved, and Rejected CERs quickly.
+ * When: Displayed when navigating to `#my-proposals`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
+ */
 export const ProposalListView: React.FC<IProposalListViewProps> = ({
   proposals,
   currentUser,
@@ -97,6 +104,13 @@ export const ProposalListView: React.FC<IProposalListViewProps> = ({
 
   const visibleProposals = pagination.paginateItems(filteredProposals);
 
+  /**
+   * What: Navigates to the View CER display view for the clicked proposal row.
+   * Why: Provides single-click inspection access directly from the My Proposals table.
+   * When: Fired when clicking any CER row in `ProposalListView`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   const handleRowClick = (prop: ICERProposal) => {
     const targetId = prop.cer_proposal_id || prop.cerprno || prop.proposal_no;
     if (onNavigateToDisplay && targetId) {

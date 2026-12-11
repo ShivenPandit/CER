@@ -65,6 +65,14 @@ const MATRIX_LEVELS: readonly IMatrixLevelConfig[] = [
   { level: 6, label: "L6 - VOGL CEO", roleTitle: "VOGL CEO" },
 ] as const;
 
+/**
+ * What: Dynamic SBU x 6-Tier Approval Role Matrix management view and `Add SBU` onboarding console.
+ * Why: Lets Admins configure per-SBU approver assignments cleanly in isolated rows (`sbuApprovalMap`) and register new SBUs in `SBUMaster`.
+ * When: Mounted inside `AdminConsoleView` for Admin users.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const UserManagementTab: React.FC<IUserManagementTabProps> = ({
   dataService,
   currentUser,
@@ -87,6 +95,13 @@ export const UserManagementTab: React.FC<IUserManagementTabProps> = ({
   const [isSavingSbu, setIsSavingSbu] = useState(false);
   const [addSbuError, setAddSbuError] = useState<string | null>(null);
 
+  /**
+   * What: Fetches SBU definitions from `SBUMaster` and calculates the next suggested sequential sort order.
+   * Why: Ensures the Role Matrix renders dynamic rows directly reflecting SharePoint `SBUMaster`.
+   * When: Called on initial mount and immediately after adding a new SBU.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
+   */
   const loadSbuItems = async (): Promise<void> => {
     try {
       if (typeof dataService.getSBUs === "function") {
@@ -118,6 +133,13 @@ export const UserManagementTab: React.FC<IUserManagementTabProps> = ({
     return ["RJ North", "RJ South", "CBOS", "RAVA"];
   }, [sbuItems]);
 
+  /**
+   * What: Validates and saves a new SBU to `SBUMaster` with auto-generated `sbuCode` and sequential `sortOrder`.
+   * Why: Keeps the Add SBU dialog user-friendly while preventing duplicate names or codes in SharePoint.
+   * When: Triggered on submitting the `Add Strategic Business Unit (SBU)` modal.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
+   */
   const handleCreateSbu = async (): Promise<void> => {
     const title = newSbuTitle.trim();
     if (!title) {
@@ -468,6 +490,14 @@ export const UserManagementTab: React.FC<IUserManagementTabProps> = ({
     handleAddApproverToLevel(level, newApprover);
   };
 
+  /**
+   * What: Computes batch `assignments`, `updates`, and `revocations` for the selected SBU only and persists via `saveRoleMatrixBatch`.
+   * Why: Ensures modifying approvers in one SBU (e.g., RJ South) never alters any user's assignments on other SBUs (e.g., RJ North).
+   * When: Executed when an Admin clicks `Save` inside the SBU Role Matrix Update modal.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
+   */
   const handleSaveApprovalAssignments = async () => {
     if (!updateModalBlock) return;
     setHasAttemptedSave(true);

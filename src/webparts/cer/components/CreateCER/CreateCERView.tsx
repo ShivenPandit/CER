@@ -27,6 +27,14 @@ interface ICreateCERViewProps {
   fieldChoices?: IFieldChoices;
 }
 
+/**
+ * What: Multi-section CER creation form with real-time validation, dynamic `SBUMaster` dropdowns, CAPEX/Phasing checks, and attachments.
+ * Why: Guides initiators through Draft saving or Stage 1 submission while preserving unsaved input checks and script sanitization.
+ * When: Mounted when navigating to `#create`.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const CreateCERView: React.FC<ICreateCERViewProps> = ({
   dataService,
   currentUser,
@@ -164,6 +172,13 @@ export const CreateCERView: React.FC<ICreateCERViewProps> = ({
   );
 
   // On change: update form data and revalidate the specific field if touched or previously errored
+  /**
+   * What: Updates single-field state (plus mirrored alias fields like `proposal_no`/`cerprno`) and runs incremental validation.
+   * Why: Keeps interdependent calculations (`capex_difference`, `total`, `ph_fy`, payback toggle) synchronized live on edit.
+   * When: Fired on every form input change across `CreateCERView` sub-sections.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
+   */
   const handleFieldChange = (field: keyof ICERProposal, value: any) => {
     setFormData((prev) => {
       const updated: ICERProposal = { ...prev, [field]: value };
@@ -387,6 +402,14 @@ export const CreateCERView: React.FC<ICreateCERViewProps> = ({
     }, 100);
   };
 
+  /**
+   * What: Validates form fields (strict 14 mandatory rules on Submit; format checks only on Draft), sanitizes text, creates the CER in data service, and uploads pending attachments.
+   * Why: Guarantees data integrity, error auto-scroll, and email/audit completion before navigating away.
+   * When: Executed when clicking `Save as Draft` or `Submit for Approval` in `CreateCERView`.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
+   */
   const handleSubmit = async (isDraft: boolean = false) => {
     if (isUploadingAttachments) {
       toast.warning("Please wait for all attachments to finish processing before submitting.", "Upload in Progress");

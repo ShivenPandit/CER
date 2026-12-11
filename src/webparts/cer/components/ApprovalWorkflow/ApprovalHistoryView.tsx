@@ -14,6 +14,13 @@ interface IApprovalHistoryViewProps {
   onCancel?: () => void;
 }
 
+/**
+ * What: Chronological approval decision feed listing stage-by-stage `Approved`, `Sent Back`, and `Rejected` records for a CER.
+ * Why: Provides concise inline approval history tracking with comments and timestamps.
+ * When: Rendered on CER inspection/approval screens.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const ApprovalHistoryView: React.FC<IApprovalHistoryViewProps> = ({
   dataService,
   proposals,

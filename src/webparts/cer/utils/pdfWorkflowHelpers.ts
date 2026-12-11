@@ -3,7 +3,11 @@ import { IApprovalDecision, IWorkflowLevel } from "../models/WorkflowModel";
 import { FIXED_6_LEVEL_APPROVAL_STAGES } from "../constants";
 
 /**
- * Formats approver name(s) and email(s) live from a workflow level (or CER Owner for Level 2).
+ * What: Formats live approver name(s) and email(s) from the Role Matrix workflow level (or CER Owner for Level 2).
+ * Why: Ensures Pending and Not Started stages in PDF exports reflect current Role Matrix assignments rather than stale snapshots.
+ * When: Invoked while constructing Active Workflow Cycle tables during PDF generation.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function resolveLiveApproverInfoForPdf(
   stageLevelId: number,
@@ -65,7 +69,11 @@ export function resolveLiveApproverInfoForPdf(
 }
 
 /**
- * Builds Pending and Not Started rows for the Active Workflow Cycle in PDF Section H2.
+ * What: Builds Pending and Not Started table rows for the Active Workflow Cycle in PDF Section H2.
+ * Why: Gives PDF viewers complete visibility into remaining approval stages and currently assigned approvers.
+ * When: Called by `PDFExportService` after rendering historical and completed workflow actions.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function buildActiveCycleUpcomingRowsForPdf(
   proposal: ICERProposal,

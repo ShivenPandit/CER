@@ -203,6 +203,13 @@ const ToastPill: React.FC<IToastPillProps> = ({ toast, onDismiss }) => {
   );
 };
 
+/**
+ * What: Application-wide toast notification provider and queue manager supporting success, error, warning, and info banners with auto-dismiss.
+ * Why: Gives immediate non-blocking UI feedback for saves, approvals, SBU creations, and validation errors.
+ * When: Wraps the root `CER` application tree.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {

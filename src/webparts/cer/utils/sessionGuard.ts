@@ -72,8 +72,11 @@ export function buildSharePointSignOutUrl(rawSiteUrl?: string, fallbackOrigin?: 
 }
 
 /**
- * Records synchronous client sign-out markers in both same-tab window.name
- * (survives cross-origin redirect + browser Back button) and cross-tab localStorage.
+ * What: Records synchronous client sign-out markers in both same-tab window.name and cross-tab localStorage.
+ * Why: window.name survives SharePoint/Entra cross-origin redirects so pressing Browser Back never exposes cached screens.
+ * When: Executed immediately before redirecting to SharePoint SignOut.aspx on explicit user logout.
+ * Created By: Shiven Pandit | Created: 2026-12-09 20:37 IST
+ * Modified By: Shiven Pandit | Last Modified: 2026-12-11 12:30 IST
  */
 export function markClientSignedOut(
   win?: { name: string },
@@ -147,8 +150,11 @@ export function clearSignedOutMarkerOnFreshNavigation(
 }
 
 /**
- * Evaluates whether a restored/mounted page should immediately lock UI and force
- * re-authentication or live SharePoint session validation.
+ * What: Evaluates whether a restored or mounted page should immediately lock UI and verify live SharePoint session state.
+ * Why: Blocks BFCache (Back-Forward Cache) UI restoration after sign-out until server session validity is reconfirmed.
+ * When: Invoked on initial WebPart mount and on browser `pageshow` / `popstate` events in CER.tsx.
+ * Created By: Shiven Pandit | Created: 2026-12-09 20:37 IST
+ * Modified By: Shiven Pandit | Last Modified: 2026-12-11 12:30 IST
  */
 export function shouldLockRestoredSession(params: {
   isPersisted?: boolean;

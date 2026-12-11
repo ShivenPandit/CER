@@ -24,6 +24,13 @@ interface IProjectDetailsSectionProps {
   isCheckingCerNo?: boolean;
 }
 
+/**
+ * What: Section A Project Details form block handling project metadata, owner directory picker, dynamic `SBUMaster` dropdown, category, date range, and exact day/month duration calculation.
+ * Why: Auto-populates owner email from directory selection and keeps SBU choices synced dynamically from `SBUMaster`.
+ * When: Rendered at the top of `CreateCERView` and `ChangeCERView`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const ProjectDetailsSection: React.FC<IProjectDetailsSectionProps> = ({
   formData,
   onChange,

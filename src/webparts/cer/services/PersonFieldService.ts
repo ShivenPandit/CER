@@ -56,14 +56,22 @@ export class PersonFieldService {
   private static readonly CACHE_TTL_MS = 600000; // 10 minutes
 
   /**
-   * Normalizes a user identifier (strips claims prefix, trims, lowercases).
+   * What: Normalizes a user identifier by stripping SharePoint claims prefixes, trimming, and lowercasing.
+   * Why: Delegates to `normalizeUserLogon` so PersonField caching keys stay consistent.
+   * When: Called before cache lookups in `resolveUser`.
+   * Created: 2026-10-27 23:57 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static normalizeLogon(identifier?: string): string {
     return normalizeUserLogon(identifier);
   }
 
   /**
-   * Clears the user cache for testing or permission refreshes.
+   * What: Clears cached `ISharePointUser` resolutions globally or for a single site URL.
+   * Why: Prevents stale Site User IDs across test runs or explicit permission refreshes.
+   * When: Called during cache resets and unit tests.
+   * Created: 2026-10-27 23:57 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static clearCache(siteUrl?: string): void {
     if (siteUrl) {
@@ -85,6 +93,12 @@ export class PersonFieldService {
    * @param siteUrl - Target SharePoint site collection URL
    * @param identity - Email, UPN, or Directory user object
    * @returns Strongly-typed ISharePointUser containing valid integer Id
+   * What: Resolves an email/UPN/directory user to a valid SharePoint Site User ID via `_api/web/ensureUser` with in-flight deduplication and site-scoped caching.
+   * Why: Ensures Person/Group fields write valid numeric SharePoint User IDs even for directory users who never visited the site.
+   * When: Awaited before saving CER Owner, Initiator, or Role Matrix User lookups.
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-10-27 23:57 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static async resolveUser(
     client: SPHttpClient,
@@ -182,6 +196,10 @@ export class PersonFieldService {
    * @param client - SPHttpClient instance
    * @param siteUrl - Absolute site URL
    * @param userId - Integer user ID in site collection User Information List
+   * What: Resolves an existing SharePoint numeric User ID into full `ISharePointUser` metadata via `getuserbyid`.
+   * When: Called when Role Matrix or list items expose only a numeric `UserId` without expanded `$select` properties.
+   * Created: 2026-10-27 23:57 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static async resolveUserById(
     client: SPHttpClient,
@@ -265,6 +283,10 @@ export class PersonFieldService {
    *
    * @param internalFieldName - Internal name of the Person column (e.g. "User")
    * @param user - Resolved SharePoint user object, integer ID, or null
+   * What: Builds the `<FieldName>Id` payload property expected by SharePoint REST `POST`/`MERGE` calls for single-person columns.
+   * When: Called when constructing Role Matrix or CER proposal write payloads.
+   * Created: 2026-10-27 23:57 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static formatPersonFieldPayload(
     internalFieldName: string,
@@ -302,6 +324,10 @@ export class PersonFieldService {
    * @param internalFieldName - Internal name of the multi-person column
    * @param users - Array of resolved SharePoint user objects or integer IDs
    * @param format - Payload format: "results" (default, { results: [...] }) or "flat" ([...])
+   * What: Formats a multi-person column payload supporting both `odata=verbose` `{ results: [...] }` and flat arrays.
+   * When: Used when writing multi-user SharePoint fields.
+   * Created: 2026-10-27 23:57 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static formatMultiPersonFieldPayload(
     internalFieldName: string,
@@ -339,6 +365,10 @@ export class PersonFieldService {
    *
    * @param rawItem - Raw item object returned from SharePoint REST API
    * @param internalFieldName - Column internal name (e.g. "User")
+   * What: Extracts and normalizes a single SharePoint Person column from expanded objects, numeric IDs, or fallback text fields.
+   * When: Called while mapping SharePoint `CERProposals` and `CERRoleMatrix` items into app models.
+   * Created: 2026-10-27 23:57 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static extractPersonField(
     rawItem: any,
@@ -390,7 +420,11 @@ export class PersonFieldService {
   }
 
   /**
-   * Safely extracts and normalizes a multi-person field from a raw SharePoint list item.
+   * What: Extracts and normalizes an array of `INormalizedPersonValue` entries from a multi-person SharePoint field.
+   * Why: Handles both `odata=nometadata` arrays and `odata=verbose` `.results` envelopes uniformly.
+   * When: Called when reading multi-person SharePoint list columns.
+   * Created: 2026-10-27 23:57 IST
+   * Last Modified: 2026-11-24 14:28 IST
    */
   public static extractMultiPersonField(
     rawItem: any,

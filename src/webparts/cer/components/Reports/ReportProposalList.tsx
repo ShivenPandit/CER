@@ -37,6 +37,13 @@ export interface IReportProposalListProps {
   onResetFilters?: () => void;
 }
 
+/**
+ * What: Searchable, sortable, and paginated tabular CER listing inside Reports & Analytics with multi-criteria SBU/Status/Category/Date filters.
+ * Why: Complements dashboard charts with drill-down inspection and direct row navigation to View CER.
+ * When: Rendered on the Proposal List tab of `ReportsView`.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-11-26 13:24 IST
+ */
 export const ReportProposalList: React.FC<IReportProposalListProps> = ({
   proposals,
   currentUser,
@@ -174,6 +181,13 @@ export const ReportProposalList: React.FC<IReportProposalListProps> = ({
 
   const visibleProposals = pagination.paginateItems(sortedProposals);
 
+  /**
+   * What: Toggles column sort field/direction and resets pagination cleanly.
+   * Why: Keeps sorted report views starting at page 1 so top entries are never missed.
+   * When: Clicked on any sortable column header in `ReportProposalList`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-11-26 13:24 IST
+   */
   const handleSort = (field: keyof ICERProposal) => {
     if (sortField === field) {
       setSortAsc(!sortAsc);

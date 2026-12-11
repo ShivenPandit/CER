@@ -28,6 +28,13 @@ interface ICERSubmissionsViewProps {
   onBack: () => void;
 }
 
+/**
+ * What: Cross-version submissions timeline view listing the active CER alongside all archived prior revisions (`V1`, `V2`, ...).
+ * Why: Allows stakeholders to inspect historical proposal snapshots and download version-specific PDFs.
+ * When: Opened when viewing a CER's submission/revision history.
+ * Created: 2026-10-31 16:05 IST
+ * Last Modified: 2026-12-07 19:16 IST
+ */
 export const CERSubmissionsView: React.FC<ICERSubmissionsViewProps> = ({
   cerProposalId,
   dataService,

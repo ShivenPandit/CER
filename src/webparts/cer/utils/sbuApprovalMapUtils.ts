@@ -5,14 +5,22 @@ import { ROLE_MATRIX_SBUS, ROLE_MATRIX_SBU_CODES } from "../constants";
 let dynamicSbuRegistry: ISBUItem[] = [];
 
 /**
- * Registers dynamic SBUs fetched from SBUMaster into the memory registry.
+ * What: Registers dynamic SBU definitions fetched from SharePoint `SBUMaster` into the in-memory lookup registry.
+ * Why: Allows `toStableSbuCode`, `toSbuDisplayName`, and `sbuApprovalMap` serialization to handle newly added SBUs dynamically without code deployments.
+ * When: Invoked after fetching `SBUMaster` items on app initialization and Admin SBU creation.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function registerSbuItems(items: ISBUItem[]): void {
   dynamicSbuRegistry = Array.isArray(items) ? [...items] : [];
 }
 
 /**
- * Retrieves the currently registered dynamic SBUs.
+ * What: Returns the currently registered list of dynamic `SBUMaster` items from memory.
+ * Why: Provides synchronous access to SBU metadata across helper utilities without repeated async queries.
+ * When: Read by UI dropdown helpers and fallback resolvers.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function getRegisteredSbuItems(): ISBUItem[] {
   return [...dynamicSbuRegistry];
@@ -41,7 +49,11 @@ const CODE_TO_DISPLAY: Record<string, string> = {
 };
 
 /**
- * Converts an SBU display name or code into a stable canonical SBU code (e.g. "RJ North" -> "RJ_NORTH").
+ * What: Converts an SBU display name or code into a stable uppercase underscore key (e.g., `"RJ North"` -> `"RJ_NORTH"`).
+ * Why: Ensures JSON keys in `sbuApprovalMap` remain immutable even if display formatting varies slightly across SharePoint lists.
+ * When: Used before every `sbuApprovalMap` read, write, merge, or permission match.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function toStableSbuCode(sbuOrCode?: string | null): string {
   const trimmed = String(sbuOrCode || "").trim();
@@ -69,7 +81,11 @@ export function toStableSbuCode(sbuOrCode?: string | null): string {
 }
 
 /**
- * Converts a stable SBU code (or display string) back to the canonical SharePoint Choice value.
+ * What: Resolves a stable SBU code back into its canonical SharePoint Choice display name (e.g., `"RJ_NORTH"` -> `"RJ North"`).
+ * Why: Keeps the `CERRoleMatrix.sbu` Choice column and UI labels synchronized with `sbuApprovalMap` keys.
+ * When: Called by `getSyncedSbusFromMap` and approval matrix display formatters.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function toSbuDisplayName(codeOrSbu?: string | null): string {
   const trimmed = String(codeOrSbu || "").trim();
@@ -94,7 +110,11 @@ export function toSbuDisplayName(codeOrSbu?: string | null): string {
 }
 
 /**
- * Default role title for a workflow stage level.
+ * What: Returns the canonical role title (`Finance`, `CER Owner`, `BU CFO`, `BU Director`, `VOGL CFO`, `VOGL CEO`) for a numeric approval level.
+ * Why: Standardizes role title labels when creating or migrating entries where explicit title strings are absent.
+ * When: Invoked by `normalizeLevelsAndTitles` and Role Matrix builders.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function getDefaultRoleTitleForLevel(level: number): string {
   switch (Number(level)) {
@@ -116,7 +136,11 @@ export function getDefaultRoleTitleForLevel(level: number): string {
 }
 
 /**
- * Maps a role title string to its sequential stage level.
+ * What: Maps an approver role title string (e.g., `"BU CFO"`, `"Level 3"`) to its sequential numeric workflow level.
+ * Why: Recovers level numbers cleanly from legacy `approverRoleTitle` choices and text inputs.
+ * When: Called during Role Matrix normalization and legacy data fallback parsing.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function mapRoleTitleToLevel(title?: string | null): number | null {
   const t = String(title || "").toLowerCase().trim();
@@ -148,7 +172,11 @@ export function mapRoleTitleToLevel(title?: string | null): number | null {
 }
 
 /**
- * Normalizes levels and role titles so they are sorted ascending, deduplicated, and aligned.
+ * What: Normalizes approval levels and role titles so levels are sorted ascending, deduplicated, and aligned 1:1 with titles.
+ * Why: Prevents misaligned parallel arrays or duplicate stage entries in `sbuApprovalMap`.
+ * When: Called internally by `parseSbuApprovalMap`, `serializeSbuApprovalMap`, and `updateSbuInApprovalMap`.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function normalizeLevelsAndTitles(
   rawLevels: Array<number | string>,
@@ -178,7 +206,11 @@ export function normalizeLevelsAndTitles(
 }
 
 /**
- * Strips any accidental SharePoint Rich Text HTML markup before JSON parsing.
+ * What: Strips accidental SharePoint Rich Text HTML markup and decodes entities before `JSON.parse`.
+ * Why: Prevents `SyntaxError` failures if a SharePoint list column returns HTML-wrapped or entity-escaped JSON.
+ * When: Called inside `parseSbuApprovalMap` whenever reading `sbuApprovalMap` as a string.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function stripHtmlForJson(raw: string): string {
   if (!raw) return "";
@@ -197,7 +229,11 @@ export function stripHtmlForJson(raw: string): string {
 }
 
 /**
- * Parses raw SharePoint `sbuApprovalMap` value (string or object) into canonical `SbuApprovalMap`.
+ * What: Parses a raw SharePoint `sbuApprovalMap` JSON string or object into a normalized `SbuApprovalMap`.
+ * Why: Normalizes legacy array formats, mixed-case SBU keys, and level-title pairs into one canonical dictionary.
+ * When: Invoked whenever reading user role matrix records from SharePoint or mock data.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function parseSbuApprovalMap(rawVal: unknown): SbuApprovalMap {
   if (!rawVal) return {};
@@ -260,7 +296,11 @@ export function parseSbuApprovalMap(rawVal: unknown): SbuApprovalMap {
 }
 
 /**
- * Serializes `SbuApprovalMap` into deterministic JSON (returns "" when empty).
+ * What: Serializes an `SbuApprovalMap` object into a deterministic JSON string (returning `""` when empty).
+ * Why: Orders keys canonically according to active `SBUMaster` sort order so SharePoint writes stay predictable and diff-clean.
+ * When: Called before persisting `sbuApprovalMap` back to the `CERRoleMatrix` SharePoint list.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function serializeSbuApprovalMap(map?: SbuApprovalMap | null): string {
   if (!map) return "";
@@ -295,7 +335,11 @@ export function serializeSbuApprovalMap(map?: SbuApprovalMap | null): string {
 }
 
 /**
- * Returns sorted canonical SharePoint Choice SBU display names synchronized with active keys in `map`.
+ * What: Returns sorted canonical SharePoint Choice SBU display names synchronized with active keys in `map`.
+ * Why: Keeps the SharePoint `sbu` multi-choice column aligned with the SBU keys present inside `sbuApprovalMap`.
+ * When: Called during role matrix saves and user record updates in `SharePointCERDataService` and `LocalMockCERDataService`.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function getSyncedSbusFromMap(map?: SbuApprovalMap | null): string[] {
   if (!map) return [];
@@ -326,8 +370,12 @@ export function getSyncedSbusFromMap(map?: SbuApprovalMap | null): string[] {
 }
 
 /**
- * Immutably updates ONLY `targetSbu`'s levels and titles in `existingMap`, preserving all other SBUs verbatim.
- * Passing an empty `newLevels` removes `targetSbu` cleanly.
+ * What: Immutably updates only `targetSbu`'s levels and titles inside `existingMap`, preserving all other SBUs untouched.
+ * Why: Prevents editing approvers in one SBU (e.g., RJ South) from overwriting assignments in another SBU (e.g., RJ North). Passing empty `newLevels` removes `targetSbu` cleanly.
+ * When: Called on Role Matrix batch saves and single-SBU role revocations/assignments.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-12-11 12:30 IST
  */
 export function updateSbuInApprovalMap(
   existingMap: SbuApprovalMap | undefined | null,
@@ -362,7 +410,11 @@ export function updateSbuInApprovalMap(
 }
 
 /**
- * Additively merges a single (sbu, level) into an existing `SbuApprovalMap` without overwriting other SBUs or other levels.
+ * What: Additively merges a single `(sbu, level)` assignment into an existing `SbuApprovalMap`.
+ * Why: Preserves all existing SBU mappings and other approval levels when adding one role assignment incrementally.
+ * When: Called by `assignUserRole` or when reconstructing per-SBU maps from flat records.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function mergeSingleAssignmentIntoMap(
   existingMap: SbuApprovalMap | undefined | null,
@@ -386,7 +438,11 @@ export function mergeSingleAssignmentIntoMap(
 }
 
 /**
- * Builds an initial `SbuApprovalMap` from legacy flat multi-choice columns (`sbu` × `approverLevel`/`approverRoleTitle`).
+ * What: Builds an initial `SbuApprovalMap` from legacy flat SharePoint multi-choice columns (`sbu`, `approverLevel`, `approverRoleTitle`).
+ * Why: Guarantees seamless backward compatibility for older `CERRoleMatrix` rows that have not yet been migrated to `sbuApprovalMap`.
+ * When: Triggered during `getUserRoles` fallback parsing whenever `sbuApprovalMap` is empty or missing.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function buildLegacyFallbackMap(
   parsedSbus: string[],
@@ -413,7 +469,11 @@ export function buildLegacyFallbackMap(
 }
 
 /**
- * Reconstructs the full `SbuApprovalMap` for a user across expanded `IUserRoleAssignment` entries.
+ * What: Reconstructs the full `SbuApprovalMap` for a user across expanded `IUserRoleAssignment` entries.
+ * Why: Combines per-SBU expanded rows back into a unified map before saving changes or checking permissions.
+ * When: Used when updating a user's `CERRoleMatrix` record from expanded in-memory role items.
+ * Created: 2026-11-26 12:52 IST
+ * Last Modified: 2026-11-26 12:52 IST
  */
 export function reconstructUserSbuMapFromRoles(rolesForUser: IUserRoleAssignment[]): SbuApprovalMap {
   let map: SbuApprovalMap = {};

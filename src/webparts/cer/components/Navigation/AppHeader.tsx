@@ -29,6 +29,13 @@ interface IAppHeaderProps {
   onLogout?: () => void;
 }
 
+/**
+ * What: Top application navigation bar displaying corporate branding, Home shortcut, live date, signed-in user name, and Logout action.
+ * Why: Keeps global navigation and explicit sign-out accessible from every CER portal view without cluttering the header with modal popovers.
+ * When: Mounted persistently at the top of the `CER` root shell.
+ * Created: 2026-10-27 15:43 IST
+ * Last Modified: 2026-12-07 19:16 IST
+ */
 export const AppHeader: React.FC<IAppHeaderProps> = ({
   currentUser,
   currentView,
@@ -46,6 +53,13 @@ export const AppHeader: React.FC<IAppHeaderProps> = ({
 
   const cleanName = currentUser.name.replace(/\s*\([^)]*\)/g, "").trim();
 
+  /**
+   * What: Triggers application sign-out cleanup and SharePoint session termination redirect.
+   * Why: Prevents accidental cached session restoration via browser Back navigation after sign-out.
+   * When: Invoked when the user clicks the Logout icon button in `AppHeader`.
+   * Created: 2026-10-27 15:43 IST
+   * Last Modified: 2026-12-07 19:16 IST
+   */
   const handleLogoutClick = (): void => {
     if (onLogout) {
       onLogout();
