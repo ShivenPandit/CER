@@ -1,8 +1,14 @@
-import React, { useEffect } from "react";
-import { BarChart2, AlertCircle } from "lucide-react";
+import React, { useEffect, useMemo } from "react";
+import { BarChart2, AlertCircle, Calendar } from "lucide-react";
 import { ICERProposal } from "../../models/CERModel";
 import { FormErrors } from "../../utils/cerValidation";
-import { getCurrentFiscalYearPhasingLabels } from "../../utils/dateUtils";
+import {
+  getCurrentFiscalYearPhasingLabels,
+  getPhasingLabelsFromFyString,
+  getSelectableFiscalYearOptions,
+  parseFyStartYear,
+  resolveNormalizedPhasingLabels,
+} from "../../utils/dateUtils";
 
 interface IPhasingSectionProps {
   formData: ICERProposal;
@@ -30,9 +36,30 @@ export const PhasingSection: React.FC<IPhasingSectionProps> = ({
 }) => {
   // Dynamic period labels auto-aligned with Indian Fiscal Year (Apr 1 - Mar 31)
   const defaultPhasing = getCurrentFiscalYearPhasingLabels();
-  const period1Label = formData.ph_till_label || defaultPhasing.ph_till_label;
-  const period2Label = formData.ph_fy_label || defaultPhasing.ph_fy_label;
-  const period3Label = formData.ph_beyond_label || defaultPhasing.ph_beyond_label;
+  const normalizedLabels = resolveNormalizedPhasingLabels(formData);
+  const period1Label = normalizedLabels.ph_till_label;
+  const period2Label = normalizedLabels.ph_fy_label;
+  const period3Label = normalizedLabels.ph_beyond_label;
+
+  const fiscalYearOptions = useMemo(
+    () => getSelectableFiscalYearOptions(new Date(), formData.ph_fy_label || defaultPhasing.ph_fy_label),
+    [formData.ph_fy_label, defaultPhasing.ph_fy_label]
+  );
+
+  const selectedFyOption = useMemo(() => {
+    const selectedStartYear = parseFyStartYear(formData.ph_fy_label || period2Label);
+    const matched = fiscalYearOptions.find((opt) => parseFyStartYear(opt.phFyLabel) === selectedStartYear);
+    if (matched) return matched.phFyLabel;
+    return defaultPhasing.ph_fy_label;
+  }, [fiscalYearOptions, formData.ph_fy_label, period2Label, defaultPhasing.ph_fy_label]);
+
+  const handleFiscalYearChange = (nextPhFyLabel: string) => {
+    if (isReadOnly) return;
+    const nextLabels = getPhasingLabelsFromFyString(nextPhFyLabel);
+    onChange("ph_till_label", nextLabels.ph_till_label);
+    onChange("ph_fy_label", nextLabels.ph_fy_label);
+    onChange("ph_beyond_label", nextLabels.ph_beyond_label);
+  };
 
   const capexTill = Number(formData.capex_till || 0);
   const capexFy = Number(formData.capex_fy || 0);
@@ -53,16 +80,36 @@ export const PhasingSection: React.FC<IPhasingSectionProps> = ({
   return (
     <div className="bg-white rounded-xl border border-slate-200/80 p-3.5 sm:p-4 shadow-xs space-y-2.5 sm:space-y-3" id="section-phasing">
       {/* Section Header */}
-      <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
         <div className="flex items-center gap-2">
           <BarChart2 className="w-4 h-4 text-[#012964]" />
           <h3 className="font-bold text-slate-900 text-base sm:text-[17px] tracking-tight">
             Expenditure Phasing
           </h3>
         </div>
-        <span className="text-xs sm:text-[13px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200">
-          Indian FY (Apr 1 – Mar 31)
-        </span>
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor="cer-phasing-fy-select"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600"
+          >
+            <Calendar className="w-3.5 h-3.5 text-[#012964]" />
+            <span>Financial Year:</span>
+          </label>
+          <select
+            id="cer-phasing-fy-select"
+            aria-label="Financial Year"
+            disabled={isReadOnly}
+            value={selectedFyOption}
+            onChange={(e) => handleFiscalYearChange(e.target.value)}
+            className="h-8 px-2.5 py-1 rounded-lg text-xs sm:text-[13px] font-semibold text-[#012964] bg-slate-50 hover:bg-slate-100 border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#012964]/20 focus:border-[#012964] transition-colors cursor-pointer disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
+          >
+            {fiscalYearOptions.map((opt) => (
+              <option key={opt.phFyLabel} value={opt.phFyLabel}>
+                {opt.displayLabel}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* Compact Inline Validation Message (Displayed only when relevant) */}

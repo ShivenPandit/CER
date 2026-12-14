@@ -38,7 +38,11 @@ import { AuditTrailModal } from '../Audit/AuditTrailModal';
 import { ProposalHistoryModal } from './ProposalHistoryModal';
 import { UserAvatar } from '../Common/UserAvatar';
 import { AccessDeniedView } from '../Shared/AccessDeniedView';
-import { calculateExactDays, getCurrentFiscalYearPhasingLabels } from "../../utils/dateUtils";
+import {
+  calculateExactDays,
+  formatFiscalYearDisplayRange,
+  resolveNormalizedPhasingLabels,
+} from "../../utils/dateUtils";
 import { stripAttachmentsManifest } from "../../utils/sanitizationUtils";
 import { sanitizeAttachmentFileName } from "../../utils/attachmentValidation";
 
@@ -256,12 +260,10 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
     }
   };
 
-  const defaultPhasingLabels = proposal
-    ? getCurrentFiscalYearPhasingLabels(proposal.created_date ? new Date(proposal.created_date) : new Date())
-    : getCurrentFiscalYearPhasingLabels();
-  const period1Display = proposal?.ph_till_label || defaultPhasingLabels.ph_till_label;
-  const period2Display = proposal?.ph_fy_label || defaultPhasingLabels.ph_fy_label;
-  const period3Display = proposal?.ph_beyond_label || defaultPhasingLabels.ph_beyond_label;
+  const normalizedPhasing = resolveNormalizedPhasingLabels(proposal);
+  const period1Display = normalizedPhasing.ph_till_label;
+  const period2Display = normalizedPhasing.ph_fy_label;
+  const period3Display = normalizedPhasing.ph_beyond_label;
 
   return (
     <>
@@ -764,7 +766,7 @@ export const DisplayCERView: React.FC<IDisplayCERViewProps> = ({
                 <h3 className="font-bold text-slate-900 text-lg">Expenditure Phasing</h3>
               </div>
               <span className="text-xs sm:text-[13px] font-bold cer-text-blue bg-blue-50/80 px-3 py-1 rounded-full border cer-border-blue">
-                Indian FY ({period2Display})
+                Indian FY ({formatFiscalYearDisplayRange(period2Display)})
               </span>
             </div>
             <div className="overflow-x-auto">

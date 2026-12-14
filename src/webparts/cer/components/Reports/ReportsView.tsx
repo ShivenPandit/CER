@@ -18,7 +18,16 @@ import { ICERProposal, IFieldChoices, SBU_OPTIONS } from "../../models/CERModel"
 import { IAppUser } from "../../models/UserModel";
 import { ICERDataService } from "../../services/ICERDataService";
 import { ExcelExportService } from "../../services/ExcelExportService";
-import { getCurrentFiscalYearString, getProposalFiscalYear } from "../../utils/dateUtils";
+import {
+  formatFiscalYearDisplayRange,
+  getCurrentFiscalYearString,
+  getProposalFiscalYear,
+} from "../../utils/dateUtils";
+import {
+  ReportVersionScope,
+  buildReportVersionDataset,
+  filterReportProposals,
+} from "../../utils/reportVersionHelpers";
 import { ReportDashboard } from "./ReportDashboard";
 import { ReportProposalList } from "./ReportProposalList";
 import { useToast } from "../Shared/ToastProvider";
@@ -132,11 +141,47 @@ export const ReportsView: React.FC<IReportsViewProps> = ({
   const [isListFiltersOpen, setIsListFiltersOpen] = useState(false);
   const [listSearchTerm, setListSearchTerm] = useState("");
   const [listStatusFilter, setListStatusFilter] = useState<string>("ALL");
+  const [listVersionFilter, setListVersionFilter] = useState<ReportVersionScope>("LATEST");
+  const [listFiscalYearFilter, setListFiscalYearFilter] = useState<string>("ALL");
   const [listCategoryFilter, setListCategoryFilter] = useState<string>("ALL");
   const [listSbuFilter, setListSbuFilter] = useState<string>("ALL");
   const [listOwnerFilter, setListOwnerFilter] = useState("");
   const [listDateFrom, setListDateFrom] = useState("");
   const [listDateTo, setListDateTo] = useState("");
+
+  // Archived proposal snapshots for "All Versions" report mode
+  const [historyProposals, setHistoryProposals] = useState<ICERProposal[]>([]);
+  const [hasLoadedHistory, setHasLoadedHistory] = useState(false);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+
+  useEffect(() => {
+    setHasLoadedHistory(false);
+  }, [proposals]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (listVersionFilter !== "ALL" || !dataService || hasLoadedHistory) {
+      return;
+    }
+    const fetchHistory = async (): Promise<void> => {
+      setIsLoadingHistory(true);
+      try {
+        const rows = await dataService.getProposalHistory("ALL");
+        if (!cancelled) {
+          setHistoryProposals(rows || []);
+          setHasLoadedHistory(true);
+        }
+      } catch (err) {
+        console.warn("[ReportsView] Failed to load archived CERProposalsHistory rows:", err);
+      } finally {
+        if (!cancelled) setIsLoadingHistory(false);
+      }
+    };
+    fetchHistory().catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [listVersionFilter, dataService, hasLoadedHistory]);
 
   const toast = useToast();
   const [isExporting, setIsExporting] = useState(false);
@@ -144,6 +189,8 @@ export const ReportsView: React.FC<IReportsViewProps> = ({
   const handleResetListFilters = () => {
     setListSearchTerm("");
     setListStatusFilter("ALL");
+    setListVersionFilter("LATEST");
+    setListFiscalYearFilter("ALL");
     setListCategoryFilter("ALL");
     setListSbuFilter("ALL");
     setListOwnerFilter("");
@@ -153,13 +200,23 @@ export const ReportsView: React.FC<IReportsViewProps> = ({
 
   const listActiveFilterCount = useMemo(() => {
     let count = 0;
+    if (listVersionFilter !== "LATEST") count++;
+    if (listFiscalYearFilter !== "ALL") count++;
     if (listCategoryFilter !== "ALL") count++;
     if (listSbuFilter !== "ALL") count++;
     if (listOwnerFilter.trim()) count++;
     if (listDateFrom) count++;
     if (listDateTo) count++;
     return count;
-  }, [listCategoryFilter, listSbuFilter, listOwnerFilter, listDateFrom, listDateTo]);
+  }, [
+    listVersionFilter,
+    listFiscalYearFilter,
+    listCategoryFilter,
+    listSbuFilter,
+    listOwnerFilter,
+    listDateFrom,
+    listDateTo,
+  ]);
 
   // Dynamic non-cropping dropdown positioning refs and styles
   const listFilterButtonRef = useRef<HTMLDivElement>(null);
@@ -205,60 +262,57 @@ export const ReportsView: React.FC<IReportsViewProps> = ({
     };
   }, [isListFiltersOpen, updateDropdownPositions]);
 
+  const listDisplayFiscalYears = useMemo(() => {
+    const set = new Set<string>(displayFiscalYears);
+    historyProposals.forEach((p) => {
+      const fy = getProposalFiscalYear(p);
+      if (fy) set.add(fy);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [displayFiscalYears, historyProposals]);
+
+  // Combined dataset for Proposal List: Latest Version (CERProposals) or All Versions (CERProposals + CERProposalsHistory)
+  const versionedListProposals = useMemo(() => {
+    return buildReportVersionDataset(
+      proposals,
+      historyProposals,
+      listVersionFilter,
+      true
+    );
+  }, [proposals, historyProposals, listVersionFilter]);
+
   // Dataset matching list search & advanced filters (for export & status counting)
   const matchingCriteriaListProposals = useMemo(() => {
-    return nonDraftProposals.filter((p) => {
-      if (listSearchTerm.trim()) {
-        const query = listSearchTerm.toLowerCase();
-        const matchesId = (p.cer_proposal_id || "").toLowerCase().includes(query);
-        const matchesPropNo = (p.proposal_no || "").toLowerCase().includes(query);
-        const matchesCerNo = (p.cerprno || "").toLowerCase().includes(query);
-        const matchesName = (p.pr_name || "").toLowerCase().includes(query);
-        const matchesOwner = (p.owname || "").toLowerCase().includes(query);
-        const matchesSbu = (p.sbu || "").toLowerCase().includes(query);
-        const matchesInitiator = (p.created_by || "").toLowerCase().includes(query);
-        if (
-          !matchesId &&
-          !matchesPropNo &&
-          !matchesCerNo &&
-          !matchesName &&
-          !matchesOwner &&
-          !matchesSbu &&
-          !matchesInitiator
-        ) {
-          return false;
-        }
-      }
-
-      if (listCategoryFilter !== "ALL" && p.cat !== listCategoryFilter) return false;
-      if (listSbuFilter !== "ALL" && p.sbu !== listSbuFilter) return false;
-      if (listOwnerFilter.trim() && !p.owname.toLowerCase().includes(listOwnerFilter.toLowerCase())) {
-        return false;
-      }
-      if (listDateFrom && p.st_date < listDateFrom) return false;
-      if (listDateTo && p.com_date > listDateTo) return false;
-
-      return true;
-    });
-  }, [nonDraftProposals, listSearchTerm, listCategoryFilter, listSbuFilter, listOwnerFilter, listDateFrom, listDateTo]);
+    return filterReportProposals(
+      versionedListProposals,
+      {
+        searchTerm: listSearchTerm,
+        categoryFilter: listCategoryFilter,
+        sbuFilter: listSbuFilter,
+        ownerFilter: listOwnerFilter,
+        dateFrom: listDateFrom,
+        dateTo: listDateTo,
+        fiscalYearFilter: listFiscalYearFilter,
+      },
+      false
+    );
+  }, [
+    versionedListProposals,
+    listSearchTerm,
+    listCategoryFilter,
+    listSbuFilter,
+    listOwnerFilter,
+    listDateFrom,
+    listDateTo,
+    listFiscalYearFilter,
+  ]);
 
   const filteredListProposals = useMemo(() => {
-    if (listStatusFilter === "ALL") return matchingCriteriaListProposals;
-    return matchingCriteriaListProposals.filter((p) => {
-      if (listStatusFilter === "IN_APPROVAL") {
-        return ["Pending Approval", "In Approval", "Submitted"].indexOf(p.status) !== -1;
-      }
-      if (listStatusFilter === "APPROVED") {
-        return p.status === "Approved";
-      }
-      if (listStatusFilter === "REVISED" || listStatusFilter === "SEND_BACK") {
-        return p.status === "Send Back" || p.status === "Revised" || p.status === "Sent Back";
-      }
-      if (listStatusFilter === "REJECTED") {
-        return p.status === "Rejected";
-      }
-      return true;
-    });
+    return filterReportProposals(
+      matchingCriteriaListProposals,
+      { statusFilter: listStatusFilter },
+      true
+    );
   }, [matchingCriteriaListProposals, listStatusFilter]);
 
   /**
@@ -266,7 +320,7 @@ export const ReportsView: React.FC<IReportsViewProps> = ({
    * Why: Guarantees filtered Excel reports include every matching enterprise record without freezing the UI thread.
    * When: Clicked via the `Export Excel` button in `ReportsView`.
    * Created: 2026-10-27 15:43 IST
-   * Last Modified: 2026-11-26 13:24 IST
+   * Last Modified: 2026-12-14 16:30 IST
    */
   const handleExportExcel = async () => {
     const toastId = toast.loading("Initializing export...", "Exporting Excel");
@@ -283,6 +337,9 @@ export const ReportsView: React.FC<IReportsViewProps> = ({
             owner: listOwnerFilter,
             dateFrom: listDateFrom,
             dateTo: listDateTo,
+            financialYear: listFiscalYearFilter,
+            versionMode: listVersionFilter === "ALL" ? "all" : "latest",
+            excludeDrafts: true,
           },
           "CERProposals_Report",
           (statusMsg) => toast.update(toastId, { message: statusMsg })
@@ -404,7 +461,9 @@ export const ReportsView: React.FC<IReportsViewProps> = ({
                   Financial Year:
                 </span>
                 <span className="text-xs font-bold text-[#012964]">
-                  {selectedFinancialYear === "ALL" ? "All Financial Years" : selectedFinancialYear}
+                  {selectedFinancialYear === "ALL"
+                    ? "All Financial Years"
+                    : formatFiscalYearDisplayRange(selectedFinancialYear)}
                 </span>
               </div>
 
@@ -478,7 +537,7 @@ export const ReportsView: React.FC<IReportsViewProps> = ({
                               }`}
                             >
                               <div className="flex items-center gap-1">
-                                <span>{fy}</span>
+                                <span>{formatFiscalYearDisplayRange(fy)}</span>
                                 {isSelected && <Check className="w-3 h-3 text-white shrink-0" />}
                               </div>
                               <div className="flex items-center gap-1">
@@ -528,7 +587,7 @@ export const ReportsView: React.FC<IReportsViewProps> = ({
                           }}
                           className="text-[11px] font-semibold text-[#012964] hover:underline cursor-pointer"
                         >
-                          Reset to Current ({currentFY})
+                          Reset to Current ({formatFiscalYearDisplayRange(currentFY)})
                         </button>
                       </div>
                     </div>
@@ -620,6 +679,43 @@ export const ReportsView: React.FC<IReportsViewProps> = ({
 
                     {/* Popover Form Body: Compact 2-column layout */}
                     <div className="p-3.5 space-y-2.5 text-xs overflow-y-auto flex-1 min-h-0">
+                      {/* Row 0: Version Scope & Financial Year side-by-side */}
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Version
+                          </label>
+                          <select
+                            aria-label="Version filter"
+                            value={listVersionFilter}
+                            onChange={(e) => setListVersionFilter(e.target.value as ReportVersionScope)}
+                            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#012964]/20"
+                          >
+                            <option value="LATEST">Latest Version</option>
+                            <option value="ALL">All Versions</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Financial Year
+                          </label>
+                          <select
+                            aria-label="Financial Year filter"
+                            value={listFiscalYearFilter}
+                            onChange={(e) => setListFiscalYearFilter(e.target.value)}
+                            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#012964]/20"
+                          >
+                            <option value="ALL">All Financial Years</option>
+                            {listDisplayFiscalYears.map((fy) => (
+                              <option key={fy} value={fy}>
+                                {formatFiscalYearDisplayRange(fy)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
                       {/* Row 1: Category & SBU side-by-side */}
                       <div className="grid grid-cols-2 gap-2.5">
                         <div>
@@ -786,10 +882,13 @@ export const ReportsView: React.FC<IReportsViewProps> = ({
 
         {activeTab === "proposal-list" && (
           <ReportProposalList
-            proposals={nonDraftProposals}
+            proposals={versionedListProposals}
             searchTerm={listSearchTerm}
             statusFilter={listStatusFilter}
             setStatusFilter={setListStatusFilter}
+            versionFilter={listVersionFilter}
+            fiscalYearFilter={listFiscalYearFilter}
+            isLoadingHistory={isLoadingHistory}
             categoryFilter={listCategoryFilter}
             sbuFilter={listSbuFilter}
             ownerFilter={listOwnerFilter}

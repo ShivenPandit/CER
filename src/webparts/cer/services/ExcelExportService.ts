@@ -2,10 +2,18 @@ import * as XLSX from "xlsx";
 import { ICERProposal } from "../models/CERModel";
 import {
   calculateExactDays,
-  getCurrentFiscalYearPhasingLabels,
+  formatFiscalYearDisplayRange,
+  getProposalFiscalYear,
+  resolveNormalizedPhasingLabels,
   formatExcelDate,
   formatExcelDateTime,
 } from "../utils/dateUtils";
+import {
+  ReportVersionScope,
+  buildReportVersionDataset,
+  filterReportProposals,
+  resolveProposalVersionTag,
+} from "../utils/reportVersionHelpers";
 import { disarmFormulaInjection } from "../utils/sanitizationUtils";
 import { ICERDataService } from "./ICERDataService";
 
@@ -17,6 +25,9 @@ export interface IExcelExportFilterOptions {
   owner?: string;
   dateFrom?: string;
   dateTo?: string;
+  financialYear?: string;
+  versionMode?: "latest" | "all";
+  excludeDrafts?: boolean;
 }
 
 /**
@@ -93,12 +104,10 @@ export class ExcelExportService {
     const proposalNo = raw.proposal_no || raw.proposalNo || "";
     const projectName = raw.pr_name || raw.prName || "";
 
-    const defaultPhasing = getCurrentFiscalYearPhasingLabels(
-      raw.created_date ? new Date(raw.created_date) : new Date()
-    );
-    const phTill = raw.ph_till_label || defaultPhasing.ph_till_label;
-    const phFy = raw.ph_fy_label || defaultPhasing.ph_fy_label;
-    const phBeyond = raw.ph_beyond_label || defaultPhasing.ph_beyond_label;
+    const normalizedPhasing = resolveNormalizedPhasingLabels(raw);
+    const phTill = normalizedPhasing.ph_till_label;
+    const phFy = normalizedPhasing.ph_fy_label;
+    const phBeyond = normalizedPhasing.ph_beyond_label;
 
     return {
       // 1. Basic Identification
@@ -108,6 +117,7 @@ export class ExcelExportService {
       "Status": this.sanitizeFormula(raw.status || ""),
       "Category": this.sanitizeFormula(raw.cat || raw.category || ""),
       "SBU / Block": this.sanitizeFormula(raw.sbu || ""),
+      "Financial Year": this.sanitizeFormula(formatFiscalYearDisplayRange(getProposalFiscalYear(raw))),
       "CER Owner Name": this.sanitizeFormula(raw.owname || raw.cerOwner || ""),
       "CER Owner Email": this.sanitizeFormula(raw.owner_email || raw.ownerEmail || ""),
       "Initiated By": this.sanitizeFormula(raw.created_by || raw.Author?.Title || ""),
@@ -178,7 +188,7 @@ export class ExcelExportService {
       "Current Approval Level": raw.current_level !== undefined && raw.current_level !== null ? raw.current_level : (raw.currentLevel !== undefined ? raw.currentLevel : ""),
       "Pending With Role": this.sanitizeFormula(raw.pending_with_role || raw.pendingWithRole || ""),
       "Pending With Email": this.sanitizeFormula(raw.pending_with_email || raw.pendingWithEmail || ""),
-      "Workflow Version": this.sanitizeFormula(raw.version || "V1"),
+      "Workflow Version": this.sanitizeFormula(resolveProposalVersionTag(raw)),
       "Revision Count": raw.revision_count !== undefined && raw.revision_count !== null ? raw.revision_count : (raw.revisionCount || 0),
 
       // 13. Audit & System Metadata
@@ -269,70 +279,52 @@ export class ExcelExportService {
     onProgress?: (statusMessage: string, count: number) => void,
     chunkSize: number = 500,
   ): Promise<{ totalExported: number }> {
-    if (onProgress) {
-      onProgress("Fetching complete proposal records from SharePoint...", 0);
-    }
-
-    // Follow continuation links to retrieve full dataset from SharePoint / backend
-    const allProposals = await dataService.getAllProposals(true);
-
-    // Exclude system counter control records
-    const businessProposals = allProposals.filter((p) => {
-      const no = (p.cerprno || "").toUpperCase();
-      const status = (p.status || "").toLowerCase();
-      return !no.startsWith("CER-COUNTER-") && status !== "systemcounter";
-    });
+    const versionScope: ReportVersionScope = filters.versionMode === "all" ? "ALL" : "LATEST";
+    const excludeDrafts = filters.excludeDrafts ?? true;
 
     if (onProgress) {
       onProgress(
-        `Filtering and processing ${businessProposals.length} proposals...`,
+        versionScope === "ALL"
+          ? "Fetching active proposals and archived history versions from SharePoint..."
+          : "Fetching complete proposal records from SharePoint...",
+        0,
+      );
+    }
+
+    // Retrieve active proposals (CERProposals) and, when All Versions is requested, archived snapshots (CERProposalsHistory)
+    const [allProposals, historyProposals] = await Promise.all([
+      dataService.getAllProposals(true),
+      versionScope === "ALL" ? dataService.getProposalHistory("ALL") : Promise.resolve([] as ICERProposal[]),
+    ]);
+
+    const businessProposals = buildReportVersionDataset(
+      allProposals,
+      historyProposals,
+      versionScope,
+      excludeDrafts,
+    );
+
+    if (onProgress) {
+      onProgress(
+        `Filtering and processing ${businessProposals.length} proposal record(s)...`,
         businessProposals.length,
       );
     }
 
-    // Apply active user filters
-    const search = (filters.searchTerm || "").trim().toLowerCase();
-    const statusFilter = (filters.status || "ALL").toUpperCase();
-    const catFilter = (filters.category || "ALL").toUpperCase();
-    const sbuFilter = (filters.sbu || "ALL").toUpperCase();
-    const ownerFilter = (filters.owner || "").trim().toLowerCase();
-    const fromDate = filters.dateFrom ? new Date(filters.dateFrom) : null;
-    const toDate = filters.dateTo ? new Date(filters.dateTo) : null;
-    if (toDate) {
-      toDate.setHours(23, 59, 59, 999);
-    }
-
-    const filtered = businessProposals.filter((p) => {
-      if (search) {
-        const matchesId = (p.cer_proposal_id || "").toLowerCase().includes(search);
-        const matchesPropNo = (p.proposal_no || "").toLowerCase().includes(search);
-        const matchesCerNo = (p.cerprno || "").toLowerCase().includes(search);
-        const matchesName = (p.pr_name || "").toLowerCase().includes(search);
-        if (!matchesId && !matchesPropNo && !matchesCerNo && !matchesName) return false;
-      }
-      if (statusFilter !== "ALL" && (p.status || "").toUpperCase() !== statusFilter) {
-        return false;
-      }
-      if (catFilter !== "ALL" && (p.cat || "").toUpperCase() !== catFilter) {
-        return false;
-      }
-      if (sbuFilter !== "ALL" && (p.sbu || "").toUpperCase() !== sbuFilter) {
-        return false;
-      }
-      if (ownerFilter) {
-        const matchesOwner = (p.owname || "").toLowerCase().includes(ownerFilter);
-        const matchesEmail = (p.owner_email || "").toLowerCase().includes(ownerFilter);
-        if (!matchesOwner && !matchesEmail) return false;
-      }
-      if (fromDate || toDate) {
-        const createdDate = p.created_date ? new Date(p.created_date) : null;
-        if (createdDate) {
-          if (fromDate && createdDate < fromDate) return false;
-          if (toDate && createdDate > toDate) return false;
-        }
-      }
-      return true;
-    });
+    const filtered = filterReportProposals(
+      businessProposals,
+      {
+        searchTerm: filters.searchTerm,
+        statusFilter: filters.status,
+        categoryFilter: filters.category,
+        sbuFilter: filters.sbu,
+        ownerFilter: filters.owner,
+        dateFrom: filters.dateFrom,
+        dateTo: filters.dateTo,
+        fiscalYearFilter: filters.financialYear,
+      },
+      true,
+    );
 
     if (filtered.length === 0) {
       if (typeof alert === "function") {
@@ -364,7 +356,7 @@ export class ExcelExportService {
     XLSX.utils.book_append_sheet(workbook, worksheet, "CERProposals");
 
     const now = new Date().toISOString().split("T")[0];
-    const fileName = `${reportTitle}_${now}.xlsx`;
+    const fileName = `${reportTitle}${versionScope === "ALL" ? "_AllVersions" : ""}_${now}.xlsx`;
     XLSX.writeFile(workbook, fileName);
 
     if (onProgress) {

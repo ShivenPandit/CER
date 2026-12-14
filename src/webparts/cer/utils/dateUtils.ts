@@ -75,33 +75,182 @@ export interface IPhasingPeriodLabels {
  *
  * Examples:
  * - In October 2026:
- *   - ph_till_label: "Till Mar'26"
- *   - ph_fy_label: "FY 26-27"
- *   - ph_beyond_label: "Beyond FY'27"
+ *   - ph_till_label: "Till Mar 2026"
+ *   - ph_fy_label: "FY 2026-27"
+ *   - ph_beyond_label: "Beyond FY 2026-27"
  * - In April 2027:
- *   - ph_till_label: "Till Mar'27"
- *   - ph_fy_label: "FY 27-28"
- *   - ph_beyond_label: "Beyond FY'28"
+ *   - ph_till_label: "Till Mar 2027"
+ *   - ph_fy_label: "FY 2027-28"
+ *   - ph_beyond_label: "Beyond FY 2027-28"
  * When: Called when rendering Section C/E expenditure phasing column headers and Excel/PDF phasing tables.
  * Created: 2026-10-27 15:43 IST
- * Last Modified: 2026-11-12 12:40 IST
+ * Last Modified: 2026-12-14 17:22 IST
  */
 export function getCurrentFiscalYearPhasingLabels(referenceDate: Date = new Date()): IPhasingPeriodLabels {
-  const month = referenceDate.getMonth(); // 0 = Jan, 2 = Mar, 3 = Apr, 11 = Dec
+  return getPhasingLabelsForFyStartYear(parseFyStartYear(undefined, referenceDate));
+}
+
+/**
+ * What: Resolves the 4-digit starting calendar year from any Indian FY string or label (`"2026-2027"`, `"FY 26-27"`, `"FY 2026-27"`).
+ * Why: Unifies FY dropdown selections, legacy saved `ph_fy_label` values, and report filters onto a single numeric start-year parser.
+ * When: Called by `getPhasingLabelsFromFyString`, `getSelectableFiscalYearOptions`, and `formatFiscalYearDisplayRange`.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-12-14 16:30 IST
+ * Last Modified: 2026-12-14 16:30 IST
+ */
+export function parseFyStartYear(fyOrLabel?: string, referenceDate: Date = new Date()): number {
+  if (fyOrLabel) {
+    const trimmed = String(fyOrLabel).trim();
+    const m = trimmed.match(/(?:FY\s*)?(\d{2,4})\s*[-/]\s*(\d{2,4})/i);
+    if (m) {
+      let start = parseInt(m[1], 10);
+      if (start < 100) start += 2000;
+      if (!isNaN(start) && start >= 1900 && start <= 2200) {
+        return start;
+      }
+    }
+  }
+  const month = referenceDate.getMonth();
   const fullYear = referenceDate.getFullYear();
+  return month >= 3 ? fullYear : fullYear - 1;
+}
 
-  // If before April, the fiscal year started April 1st of the previous calendar year
-  const fyStartYear = month >= 3 ? fullYear : fullYear - 1;
+/**
+ * What: Formats any FY string (`"FY 2026-27"`, `"FY 26-27"`, `"2026-2027"`) as clean `"2026-27"` display text.
+ * Why: Standardizes all Financial Year selectors, badges, filters, and Excel exports to concise `YYYY-YY` format (`2025-26`, `2026-27`, `2027-28`).
+ * When: Rendered inside `PhasingSection`, `ReportsView`, and `ExcelExportService`.
+ * Created: 2026-12-14 16:30 IST
+ * Last Modified: 2026-12-14 17:15 IST
+ */
+export function formatFiscalYearDisplayRange(fyOrLabel?: string, referenceDate: Date = new Date()): string {
+  const start = parseFyStartYear(fyOrLabel, referenceDate);
+  const end2 = ("0" + ((start + 1) % 100)).slice(-2);
+  return `${start}-${end2}`;
+}
+
+/**
+ * Option metadata for the Expenditure Phasing Financial Year dropdown.
+ */
+export interface IFiscalYearOption {
+  phFyLabel: string;
+  canonicalFy: string;
+  displayLabel: string;
+  periodTag: "previous" | "current" | "next" | "historical";
+  labels: IPhasingPeriodLabels;
+}
+
+/**
+ * What: Computes the 3 phasing column labels (`Till Mar YYYY`, `FY YYYY-YY`, `Beyond FY YYYY-YY`) for a 4-digit FY start year.
+ * Why: Ensures changing the FY selector updates all three Expenditure Phasing columns and SharePoint `ph*Label` fields cleanly in full-year format.
+ * When: Invoked by `getPhasingLabelsFromFyString`, `getCurrentFiscalYearPhasingLabels`, and `resolveNormalizedPhasingLabels`.
+ * Created: 2026-12-14 16:30 IST
+ * Last Modified: 2026-12-14 17:22 IST
+ */
+export function getPhasingLabelsForFyStartYear(fyStartYear: number): IPhasingPeriodLabels {
   const fyEndYear = fyStartYear + 1;
-
-  const startYear2Digit = ("0" + (fyStartYear % 100)).slice(-2);
-  const endYear2Digit = ("0" + (fyEndYear % 100)).slice(-2);
-
+  const end2 = ("0" + (fyEndYear % 100)).slice(-2);
   return {
-    ph_till_label: `Till Mar'${startYear2Digit}`,
-    ph_fy_label: `FY ${startYear2Digit}-${endYear2Digit}`,
-    ph_beyond_label: `Beyond FY'${endYear2Digit}`,
+    ph_till_label: `Till Mar ${fyStartYear}`,
+    ph_fy_label: `FY ${fyStartYear}-${end2}`,
+    ph_beyond_label: `Beyond FY ${fyStartYear}-${end2}`,
   };
+}
+
+/**
+ * What: Normalizes any stored or legacy phasing labels (including older `"Till Mar'26"` / `"FY 26-27"` rows) into standardized `Till Mar 2026 | FY 2026-27 | Beyond FY 2026-27` format.
+ * Why: Ensures existing SharePoint records render identically to new proposals in View CER, Change CER, PDF, and Excel exports without needing data migration.
+ * When: Invoked by `PhasingSection`, `DisplayCERView`, `ChangeCERView`, `PDFExportService`, and `ExcelExportService`.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-12-14 17:22 IST
+ * Last Modified: 2026-12-14 17:22 IST
+ */
+export function resolveNormalizedPhasingLabels(
+  source?: {
+    ph_till_label?: string;
+    ph_fy_label?: string;
+    ph_beyond_label?: string;
+    created_date?: string;
+    st_date?: string;
+  } | null,
+  fallbackDate: Date = new Date()
+): IPhasingPeriodLabels {
+  const refDate =
+    source?.created_date && !isNaN(new Date(source.created_date).getTime())
+      ? new Date(source.created_date)
+      : source?.st_date && !isNaN(new Date(source.st_date).getTime())
+      ? new Date(source.st_date)
+      : fallbackDate;
+
+  if (source?.ph_fy_label && String(source.ph_fy_label).trim()) {
+    const m = String(source.ph_fy_label).match(/(?:FY\s*)?(\d{2,4})\s*[-/]\s*(\d{2,4})/i);
+    if (m) {
+      let start = parseInt(m[1], 10);
+      if (start < 100) start += 2000;
+      if (!isNaN(start) && start >= 1900 && start <= 2200) {
+        return getPhasingLabelsForFyStartYear(start);
+      }
+    }
+  }
+  return getCurrentFiscalYearPhasingLabels(refDate);
+}
+
+/**
+ * What: Resolves 3-column expenditure phasing labels from any FY selector value or label.
+ * Why: Allows user-selected Previous/Current/Next FY changes to generate exact persisted column labels cleanly.
+ * When: Triggered when the user selects a Financial Year in `PhasingSection`.
+ * Created: 2026-12-14 16:30 IST
+ * Last Modified: 2026-12-14 16:30 IST
+ */
+export function getPhasingLabelsFromFyString(
+  fyOrLabel?: string,
+  referenceDate: Date = new Date()
+): IPhasingPeriodLabels {
+  return getPhasingLabelsForFyStartYear(parseFyStartYear(fyOrLabel, referenceDate));
+}
+
+/**
+ * What: Builds Previous, Current (default), and Next Financial Year dropdown options (preserving any older saved FY if provided).
+ * Why: Lets initiators/owners pick Previous (`2025-2026`), Current (`2026-2027`), or Next (`2027-2028`) FY cleanly without losing older saved proposals on edit.
+ * When: Rendered inside the `PhasingSection` Financial Year selector in `CreateCERView` and `ChangeCERView`.
+ * Created By / Modified By: Shiven Pandit
+ * Created: 2026-12-14 16:30 IST
+ * Last Modified: 2026-12-14 16:30 IST
+ */
+export function getSelectableFiscalYearOptions(
+  referenceDate: Date = new Date(),
+  existingPhFyLabel?: string
+): IFiscalYearOption[] {
+  const currentStart = parseFyStartYear(undefined, referenceDate);
+  const buildOption = (
+    startYear: number,
+    periodTag: IFiscalYearOption["periodTag"]
+  ): IFiscalYearOption => {
+    const labels = getPhasingLabelsForFyStartYear(startYear);
+    const end2 = ("0" + ((startYear + 1) % 100)).slice(-2);
+    return {
+      phFyLabel: labels.ph_fy_label,
+      canonicalFy: `FY ${startYear}-${end2}`,
+      displayLabel: `${startYear}-${end2}`,
+      periodTag,
+      labels,
+    };
+  };
+
+  const options: IFiscalYearOption[] = [
+    buildOption(currentStart - 1, "previous"),
+    buildOption(currentStart, "current"),
+    buildOption(currentStart + 1, "next"),
+  ];
+
+  if (existingPhFyLabel && existingPhFyLabel.trim()) {
+    const existingStart = parseFyStartYear(existingPhFyLabel, referenceDate);
+    if (!options.some((o) => parseFyStartYear(o.phFyLabel) === existingStart)) {
+      options.unshift(buildOption(existingStart, "historical"));
+      options.sort((a, b) => parseFyStartYear(a.phFyLabel) - parseFyStartYear(b.phFyLabel));
+    }
+  }
+
+  return options;
 }
 
 /**

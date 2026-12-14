@@ -18,7 +18,7 @@ import { FormErrors, validateField, validateAll, hasEnteredCostBreakdown, getFir
 import { sanitizeSingleLineText, sanitizeMultiLineText, sanitizeProposalPayload } from "../../utils/sanitizationUtils";
 import { MAX_TOTAL_SIZE_BYTES, formatBytes } from "../../utils/attachmentValidation";
 import { PermissionService } from "../../services/PermissionService";
-import { getCurrentFiscalYearPhasingLabels } from "../../utils/dateUtils";
+import { resolveNormalizedPhasingLabels } from "../../utils/dateUtils";
 
 interface IChangeCERViewProps {
   dataService: ICERDataService;
@@ -97,10 +97,8 @@ export const ChangeCERView: React.FC<IChangeCERViewProps> = ({
           return;
         }
 
-        // Ensure defaults for new fields if not present
-        const defaultPhasing = getCurrentFiscalYearPhasingLabels(
-          found.created_date ? new Date(found.created_date) : new Date()
-        );
+        // Ensure defaults / normalized FY labels for phasing columns
+        const defaultPhasing = resolveNormalizedPhasingLabels(found);
 
         const initialProposalNo = found.proposal_no || found.cerprno || "";
 
@@ -158,9 +156,9 @@ export const ChangeCERView: React.FC<IChangeCERViewProps> = ({
           payable: found.payable ? String(found.payable).trim().replace(/-/g, " ") : "Payback",
           payback_quarters: found.payback_quarters !== undefined && found.payback_quarters !== null && Number(found.payback_quarters) > 0 ? found.payback_quarters : ("" as any),
           jv_recoverable: found.jv_recoverable || "No",
-          ph_till_label: found.ph_till_label || defaultPhasing.ph_till_label,
-          ph_fy_label: found.ph_fy_label || defaultPhasing.ph_fy_label,
-          ph_beyond_label: found.ph_beyond_label || defaultPhasing.ph_beyond_label,
+          ph_till_label: defaultPhasing.ph_till_label,
+          ph_fy_label: defaultPhasing.ph_fy_label,
+          ph_beyond_label: defaultPhasing.ph_beyond_label,
         };
         setFormData(normalized);
         setOriginalProposal({ ...found });

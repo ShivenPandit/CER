@@ -2689,8 +2689,12 @@ export class SharePointCERDataService implements ICERDataService {
         queryOptions.filter = filterClause;
       }
 
+      const fetchItems = filterClause
+        ? this._sp.getListItems.bind(this._sp)
+        : this._sp.getAllListItems.bind(this._sp);
+
       try {
-        items = await this._sp.getListItems(SP_LISTS.CER_PROPOSALS_HISTORY, queryOptions);
+        items = await fetchItems(SP_LISTS.CER_PROPOSALS_HISTORY, queryOptions);
       } catch {
         try {
           const fallbackOptions: any = {
@@ -2700,14 +2704,14 @@ export class SharePointCERDataService implements ICERDataService {
             top: 4800,
           };
           if (filterClause) fallbackOptions.filter = filterClause;
-          items = await this._sp.getListItems(SP_LISTS.CER_PROPOSALS_HISTORY, fallbackOptions);
+          items = await fetchItems(SP_LISTS.CER_PROPOSALS_HISTORY, fallbackOptions);
         } catch {
           const basicOptions: any = {
             orderby: "Id desc",
             top: 4800,
           };
           if (filterClause) basicOptions.filter = filterClause;
-          items = await this._sp.getListItems(SP_LISTS.CER_PROPOSALS_HISTORY, basicOptions);
+          items = await fetchItems(SP_LISTS.CER_PROPOSALS_HISTORY, basicOptions);
         }
       }
 

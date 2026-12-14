@@ -102,6 +102,7 @@ export interface ICERProposal {
   revision_count: number;
   etag?: string; // SharePoint item ETag for optimistic concurrency (HTTP 412)
   version?: string; // Workflow lifecycle version tag: e.g. V1, V2, V3
+  _recordSource?: "CERProposals" | "CERProposalsHistory"; // Source marker when combining active + archived report rows
   attachments_manifest?: string; // Serialized JSON manifest of attachments for this version
 }
 

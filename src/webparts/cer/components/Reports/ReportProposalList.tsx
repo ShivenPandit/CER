@@ -17,6 +17,11 @@ import { ICERDataService } from "../../services/ICERDataService";
 import { useDynamicPagination } from "../../hooks/useDynamicPagination";
 import { DataTablePagination } from "../Shared/DataTablePagination";
 import { resolveProposalStageLevel } from "./ReportCharts";
+import {
+  ReportVersionScope,
+  filterReportProposals,
+  resolveProposalVersionTag,
+} from "../../utils/reportVersionHelpers";
 
 export interface IReportProposalListProps {
   proposals: ICERProposal[];
@@ -34,6 +39,9 @@ export interface IReportProposalListProps {
   ownerFilter?: string;
   dateFrom?: string;
   dateTo?: string;
+  versionFilter?: ReportVersionScope;
+  fiscalYearFilter?: string;
+  isLoadingHistory?: boolean;
   onResetFilters?: () => void;
 }
 
@@ -60,6 +68,9 @@ export const ReportProposalList: React.FC<IReportProposalListProps> = ({
   ownerFilter = "",
   dateFrom = "",
   dateTo = "",
+  versionFilter = "LATEST",
+  fiscalYearFilter = "ALL",
+  isLoadingHistory = false,
   onResetFilters,
 }) => {
   // Sorting
@@ -69,52 +80,32 @@ export const ReportProposalList: React.FC<IReportProposalListProps> = ({
   // Active advanced filter count badge
   const activeAdvancedFilterCount = useMemo(() => {
     let count = 0;
+    if (versionFilter !== "LATEST") count++;
+    if (fiscalYearFilter !== "ALL") count++;
     if (categoryFilter !== "ALL") count++;
     if (sbuFilter !== "ALL") count++;
     if (ownerFilter.trim()) count++;
     if (dateFrom) count++;
     if (dateTo) count++;
     return count;
-  }, [categoryFilter, sbuFilter, ownerFilter, dateFrom, dateTo]);
+  }, [versionFilter, fiscalYearFilter, categoryFilter, sbuFilter, ownerFilter, dateFrom, dateTo]);
 
-  // Dataset matching search query and all advanced filters (Category, SBU, Owner, Date Range), BEFORE status pill filtering
+  // Dataset matching search query and all advanced filters (Version, FY, Category, SBU, Owner, Date Range), BEFORE status pill filtering
   const matchingCriteriaProposals = useMemo(() => {
-    return proposals.filter((p) => {
-      // Search term (Proposal #, Project Name, Owner, SBU, Initiator)
-      if (searchTerm.trim()) {
-        const query = searchTerm.toLowerCase();
-        const matchesId = (p.cer_proposal_id || "").toLowerCase().includes(query);
-        const matchesPropNo = (p.proposal_no || "").toLowerCase().includes(query);
-        const matchesCerNo = (p.cerprno || "").toLowerCase().includes(query);
-        const matchesName = (p.pr_name || "").toLowerCase().includes(query);
-        const matchesOwner = (p.owname || "").toLowerCase().includes(query);
-        const matchesSbu = (p.sbu || "").toLowerCase().includes(query);
-        const matchesInitiator = (p.created_by || "").toLowerCase().includes(query);
-        if (
-          !matchesId &&
-          !matchesPropNo &&
-          !matchesCerNo &&
-          !matchesName &&
-          !matchesOwner &&
-          !matchesSbu &&
-          !matchesInitiator
-        ) {
-          return false;
-        }
-      }
-
-      // Advanced Filters
-      if (categoryFilter !== "ALL" && p.cat !== categoryFilter) return false;
-      if (sbuFilter !== "ALL" && p.sbu !== sbuFilter) return false;
-      if (ownerFilter.trim() && !p.owname.toLowerCase().includes(ownerFilter.toLowerCase())) {
-        return false;
-      }
-      if (dateFrom && p.st_date < dateFrom) return false;
-      if (dateTo && p.com_date > dateTo) return false;
-
-      return true;
-    });
-  }, [proposals, searchTerm, categoryFilter, sbuFilter, ownerFilter, dateFrom, dateTo]);
+    return filterReportProposals(
+      proposals,
+      {
+        searchTerm,
+        categoryFilter,
+        sbuFilter,
+        ownerFilter,
+        dateFrom,
+        dateTo,
+        fiscalYearFilter,
+      },
+      false
+    );
+  }, [proposals, searchTerm, categoryFilter, sbuFilter, ownerFilter, dateFrom, dateTo, fiscalYearFilter]);
 
   // Status KPI counts dynamically synchronized with active search and advanced filter criteria
   const counts = useMemo(() => {
@@ -133,22 +124,7 @@ export const ReportProposalList: React.FC<IReportProposalListProps> = ({
 
   // Final filtered dataset applying the selected Status pill
   const filteredProposals = useMemo(() => {
-    if (statusFilter === "ALL") return matchingCriteriaProposals;
-    return matchingCriteriaProposals.filter((p) => {
-      if (statusFilter === "IN_APPROVAL") {
-        return ["Pending Approval", "In Approval", "Submitted"].indexOf(p.status) !== -1;
-      }
-      if (statusFilter === "APPROVED") {
-        return p.status === "Approved";
-      }
-      if (statusFilter === "REVISED" || statusFilter === "SEND_BACK") {
-        return p.status === "Send Back" || p.status === "Revised" || p.status === "Sent Back";
-      }
-      if (statusFilter === "REJECTED") {
-        return p.status === "Rejected";
-      }
-      return true;
-    });
+    return filterReportProposals(matchingCriteriaProposals, { statusFilter }, true);
   }, [matchingCriteriaProposals, statusFilter]);
 
   // Sorting logic
@@ -366,6 +342,9 @@ export const ReportProposalList: React.FC<IReportProposalListProps> = ({
                     <ArrowUpDown className="w-3 h-3 text-slate-400" />
                   </div>
                 </th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">
+                  <span>Version</span>
+                </th>
                 <th
                   onClick={() => handleSort("pr_name")}
                   className="py-3 px-4 cursor-pointer hover:bg-slate-100/70 transition-colors"
@@ -429,9 +408,15 @@ export const ReportProposalList: React.FC<IReportProposalListProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm font-medium text-slate-700">
-              {visibleProposals.length === 0 ? (
+              {isLoadingHistory ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                  <td colSpan={10} className="py-12 text-center text-slate-500">
+                    Loading archived historical versions from SharePoint...
+                  </td>
+                </tr>
+              ) : visibleProposals.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="py-12 text-center text-slate-400">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Search className="w-8 h-8 text-slate-300" />
                       <p className="font-semibold text-slate-600">No proposals found</p>
@@ -487,9 +472,12 @@ export const ReportProposalList: React.FC<IReportProposalListProps> = ({
                       `Level ${lvl}`;
                   }
 
+                  const versionLabel = resolveProposalVersionTag(prop);
+                  const isArchivedRow = prop._recordSource === "CERProposalsHistory";
+
                   return (
                     <tr
-                      key={prop.id || displayId}
+                      key={`${prop._recordSource || "CERProposals"}_${prop.id || displayId}_${versionLabel}`}
                       data-role="list-item"
                       onClick={() => handleRowClick(prop)}
                       className="hover:bg-slate-50/80 cursor-pointer transition-colors group"
@@ -497,6 +485,19 @@ export const ReportProposalList: React.FC<IReportProposalListProps> = ({
                       {/* 1. Proposal ID */}
                       <td className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">
                         {displayId}
+                      </td>
+
+                      {/* 1b. Version Badge */}
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                            isArchivedRow
+                              ? "bg-amber-50 text-amber-800 border-amber-200"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          }`}
+                        >
+                          {versionLabel}
+                        </span>
                       </td>
 
                       {/* 2. Project Name */}
@@ -624,9 +625,12 @@ export const ReportProposalList: React.FC<IReportProposalListProps> = ({
                   `Level ${lvl}`;
               }
 
+              const versionLabel = resolveProposalVersionTag(prop);
+              const isArchivedRow = prop._recordSource === "CERProposalsHistory";
+
               return (
                 <div
-                  key={prop.id || displayId}
+                  key={`${prop._recordSource || "CERProposals"}_${prop.id || displayId}_${versionLabel}`}
                   data-role="list-item"
                   onClick={() => handleRowClick(prop)}
                   className="p-4 space-y-3 hover:bg-slate-50/80 transition-colors cursor-pointer"
@@ -645,6 +649,15 @@ export const ReportProposalList: React.FC<IReportProposalListProps> = ({
                       {displayId}
                     </button>
                     <div className="flex items-center gap-1.5">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          isArchivedRow
+                            ? "bg-amber-50 text-amber-800 border-amber-200"
+                            : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        }`}
+                      >
+                        {versionLabel}
+                      </span>
                       <StatusBadge status={prop.status} size="sm" />
                     </div>
                   </div>

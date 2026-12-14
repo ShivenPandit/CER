@@ -2,7 +2,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { ICERProposal } from "../models/CERModel";
 import { IApprovalDecision, IWorkflowLevel } from "../models/WorkflowModel";
-import { calculateExactDays, getCurrentFiscalYearPhasingLabels } from "../utils/dateUtils";
+import { calculateExactDays, resolveNormalizedPhasingLabels } from "../utils/dateUtils";
 import { stripAttachmentsManifest } from "../utils/sanitizationUtils";
 import { buildActiveCycleUpcomingRowsForPdf } from "../utils/pdfWorkflowHelpers";
 
@@ -160,17 +160,15 @@ export class PDFExportService {
       currentY = (doc as any).lastAutoTable.finalY + 6;
 
       // Section C: Phasing Matrix
-      const defaultPhasing = getCurrentFiscalYearPhasingLabels(
-        proposal.created_date ? new Date(proposal.created_date) : new Date()
-      );
+      const normalizedPhasing = resolveNormalizedPhasingLabels(proposal);
       autoTable(doc, {
         startY: currentY,
         margin: { left: margin, right: margin },
         head: [[
           "SECTION C — EXPENDITURE PHASING",
-          proposal.ph_till_label || defaultPhasing.ph_till_label,
-          proposal.ph_fy_label || defaultPhasing.ph_fy_label,
-          proposal.ph_beyond_label || defaultPhasing.ph_beyond_label,
+          normalizedPhasing.ph_till_label,
+          normalizedPhasing.ph_fy_label,
+          normalizedPhasing.ph_beyond_label,
           "TOTAL",
         ]],
         body: [

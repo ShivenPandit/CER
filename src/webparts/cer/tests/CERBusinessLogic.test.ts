@@ -8,7 +8,20 @@ import { buildActiveCycleUpcomingRowsForPdf } from "../utils/pdfWorkflowHelpers"
 import { IWorkflowLevel } from "../models/WorkflowModel";
 import { formatUserFriendlySharePointError, normalizeUserLogon, containsMaliciousScript } from "../utils/sanitizationUtils";
 import { validateAttachment, verifyFileMagicBytes, hasDangerousDoubleExtension, sanitizeAttachmentFileName } from "../utils/attachmentValidation";
-import { calculateExactDays } from "../utils/dateUtils";
+import {
+  calculateExactDays,
+  formatFiscalYearDisplayRange,
+  getPhasingLabelsFromFyString,
+  getProposalFiscalYear,
+  getSelectableFiscalYearOptions,
+  resolveNormalizedPhasingLabels,
+} from "../utils/dateUtils";
+import {
+  buildReportVersionDataset,
+  filterReportProposals,
+  resolveProposalVersionTag,
+} from "../utils/reportVersionHelpers";
+import { ExcelExportService } from "../services/ExcelExportService";
 import {
   CER_WINDOW_SIGNOUT_FLAG,
   CER_STORAGE_SIGNOUT_KEY,
@@ -2329,5 +2342,130 @@ describe("CER Management System - Business Logic & Requirements Tests", () => {
     expect(
       buildSharePointSignOutUrl("https://vedanta.sharepoint.com/sites/CERManagementSystemUAT/", "https://vedanta.sharepoint.com")
     ).toBe("https://vedanta.sharepoint.com/sites/CERManagementSystemUAT/_layouts/15/SignOut.aspx");
+  });
+
+  // FY-SELECTOR-01: Phasing Financial Year Selector Options & Label Persistence
+  test("FY-SELECTOR-01: Builds Previous/Current/Next FY options (2025-26, 2026-27, 2027-28) and updates phasing labels", () => {
+    const dec2026 = new Date("2026-12-14T10:00:00Z");
+    const opts = getSelectableFiscalYearOptions(dec2026);
+    expect(opts.length).toBe(3);
+    expect(opts[0].displayLabel).toBe("2025-26");
+    expect(opts[0].phFyLabel).toBe("FY 2025-26");
+    expect(opts[1].displayLabel).toBe("2026-27");
+    expect(opts[1].phFyLabel).toBe("FY 2026-27");
+    expect(opts[1].periodTag).toBe("current");
+    expect(opts[2].displayLabel).toBe("2027-28");
+    expect(opts[2].phFyLabel).toBe("FY 2027-28");
+
+    // Selecting Next FY updates all 3 phasing column labels
+    const nextLabels = getPhasingLabelsFromFyString("FY 2027-28", dec2026);
+    expect(nextLabels.ph_till_label).toBe("Till Mar 2027");
+    expect(nextLabels.ph_fy_label).toBe("FY 2027-28");
+    expect(nextLabels.ph_beyond_label).toBe("Beyond FY 2027-28");
+
+    // Legacy 2-digit saved labels normalize cleanly to full-year format for View CER & PDF
+    const normalizedLegacy = resolveNormalizedPhasingLabels({
+      ph_till_label: "Till Mar'26",
+      ph_fy_label: "FY 26-27",
+      ph_beyond_label: "Beyond FY'27",
+    });
+    expect(normalizedLegacy.ph_till_label).toBe("Till Mar 2026");
+    expect(normalizedLegacy.ph_fy_label).toBe("FY 2026-27");
+    expect(normalizedLegacy.ph_beyond_label).toBe("Beyond FY 2026-27");
+
+    // Older saved historical FY outside the 3-year window is preserved on Change CER edit
+    const withLegacy = getSelectableFiscalYearOptions(dec2026, "FY 23-24");
+    expect(withLegacy.length).toBe(4);
+    expect(withLegacy[0].displayLabel).toBe("2023-24");
+    expect(formatFiscalYearDisplayRange("FY 2026-27")).toBe("2026-27");
+  });
+
+  // REPORT-VERSIONS-01: Reports Latest vs All Versions + Financial Year Filtering & Excel Row Mapping
+  test("REPORT-VERSIONS-01: Merges active CERProposals and CERProposalsHistory cleanly and filters by FY & status", () => {
+    const activeProposals: ICERProposal[] = [
+      {
+        id: "10",
+        cer_proposal_id: "CER-2026-0001",
+        cerprno: "CER-2026-0001",
+        proposal_no: "PR-2026-0001-R1",
+        pr_name: "Pipeline Expansion",
+        status: "In Approval",
+        sbu: "RJ North",
+        cat: "Vital",
+        amount: 250,
+        ph_fy_label: "FY 27-28",
+        revision_count: 1,
+        created_date: "2026-12-01T10:00:00Z",
+        modified_date: "2026-12-10T10:00:00Z",
+        owname: "Shiven Pandit",
+      } as any,
+      {
+        id: "11",
+        cer_proposal_id: "CER-2026-0002",
+        cerprno: "CER-2026-0002",
+        pr_name: "Draft Only Item",
+        status: "Draft",
+        sbu: "CBOS",
+        cat: "Essential",
+        amount: 50,
+        ph_fy_label: "FY 26-27",
+        revision_count: 0,
+      } as any,
+    ];
+
+    const historyProposals: ICERProposal[] = [
+      {
+        id: "10", // Overlapping SharePoint ID with activeProposals[0] to confirm source isolation
+        cer_proposal_id: "CER-2026-0001",
+        cerprno: "CER-2026-0001",
+        proposal_no: "PR-2026-0001",
+        pr_name: "Pipeline Expansion",
+        status: "Approved",
+        sbu: "RJ North",
+        cat: "Vital",
+        amount: 200,
+        ph_fy_label: "FY 26-27",
+        version: "V1",
+        revision_count: 0,
+        created_date: "2026-05-01T10:00:00Z",
+        modified_date: "2026-06-01T10:00:00Z",
+        owname: "Shiven Pandit",
+      } as any,
+    ];
+
+    // 1. Latest Version excludes Drafts and history
+    const latestOnly = buildReportVersionDataset(activeProposals, historyProposals, "LATEST", true);
+    expect(latestOnly.length).toBe(1);
+    expect(resolveProposalVersionTag(latestOnly[0])).toBe("V2");
+    expect(latestOnly[0]._recordSource).toBe("CERProposals");
+
+    // 2. All Versions combines V2 (Latest) + V1 (Archived) cleanly
+    const allVersions = buildReportVersionDataset(activeProposals, historyProposals, "ALL", true);
+    expect(allVersions.length).toBe(2);
+    expect(allVersions[0]._recordSource).toBe("CERProposals");
+    expect(allVersions[0].version).toBe("V2");
+    expect(allVersions[1]._recordSource).toBe("CERProposalsHistory");
+    expect(allVersions[1].version).toBe("V1");
+
+    // 3. Financial Year filter isolates FY 2027-28 vs FY 2026-27 accurately across versions
+    const fy2728 = filterReportProposals(allVersions, { fiscalYearFilter: "FY 2027-28" }, true);
+    expect(fy2728.length).toBe(1);
+    expect(fy2728[0].version).toBe("V2");
+
+    const fy2627 = filterReportProposals(allVersions, { fiscalYearFilter: "FY 2026-27" }, true);
+    expect(fy2627.length).toBe(1);
+    expect(fy2627[0].version).toBe("V1");
+
+    // 4. Status filter pill IN_APPROVAL matches UI & Excel export consistently
+    const inApprovalOnly = filterReportProposals(allVersions, { statusFilter: "IN_APPROVAL" }, true);
+    expect(inApprovalOnly.length).toBe(1);
+    expect(inApprovalOnly[0].amount).toBe(250);
+
+    // 5. Excel row output carries Financial Year (YYYY-YY) and Workflow Version (without Version Scope)
+    const archivedExcelRow = ExcelExportService.mapProposalToExportRow(allVersions[1]);
+    expect(archivedExcelRow["Financial Year"]).toBe("2026-27");
+    expect(archivedExcelRow["Workflow Version"]).toBe("V1");
+    expect(archivedExcelRow["Version Scope"]).toBeUndefined();
+    expect(getProposalFiscalYear(allVersions[0])).toBe("FY 2027-28");
   });
 });
