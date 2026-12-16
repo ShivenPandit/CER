@@ -1097,8 +1097,8 @@ video {
   max-height: 95vh;
 }
 
-.max-h-\[calc\(100vh-230px\)\] {
-  max-height: calc(100vh - 230px);
+.max-h-\[calc\(100vh-195px\)\] {
+  max-height: calc(100vh - 195px);
 }
 
 .max-h-\[calc\(100vh-2rem\)\] {
@@ -3602,10 +3602,6 @@ video {
   opacity: 0.85;
 }
 
-.opacity-90 {
-  opacity: 0.9;
-}
-
 .shadow-2xl {
   --tw-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
   --tw-shadow-colored: 0 25px 50px -12px var(--tw-shadow-color);
@@ -3673,11 +3669,6 @@ video {
 
 .shadow-\[\#012964\]\/25 {
   --tw-shadow-color: rgb(1 41 100 / 0.25);
-  --tw-shadow: var(--tw-shadow-colored);
-}
-
-.shadow-emerald-500\/20 {
-  --tw-shadow-color: rgb(16 185 129 / 0.2);
   --tw-shadow: var(--tw-shadow-colored);
 }
 
@@ -4143,11 +4134,6 @@ video {
 .hover\:bg-emerald-500:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(16 185 129 / var(--tw-bg-opacity, 1));
-}
-
-.hover\:bg-emerald-600:hover {
-  --tw-bg-opacity: 1;
-  background-color: rgb(5 150 105 / var(--tw-bg-opacity, 1));
 }
 
 .hover\:bg-emerald-700:hover {
@@ -5131,10 +5117,6 @@ video {
 
   .md\:w-3\/4 {
     width: 75%;
-  }
-
-  .md\:w-60 {
-    width: 15rem;
   }
 
   .md\:w-80 {

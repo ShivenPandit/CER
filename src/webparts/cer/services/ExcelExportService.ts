@@ -39,6 +39,96 @@ export interface IExcelExportFilterOptions {
  */
 export class ExcelExportService {
   /**
+   * What: Builds a clean, filesystem-safe dynamic Excel filename reflecting all actively applied Reports filters.
+   * Why: Lets users immediately distinguish downloaded reports by Version, Financial Year, Status, Category, SBU, Owner, Date Range, and Search without hardcoding filenames.
+   * When: Invoked during Report Excel exports (`exportAllMatchingProposalsAsync` and `ReportsView.handleExportExcel`).
+   * Created By / Modified By: Shiven Pandit
+   * Created: 2026-12-16 10:55 IST
+   * Last Modified: 2026-12-16 10:55 IST
+   */
+  public static buildDynamicExportFileName(
+    filters: IExcelExportFilterOptions = {},
+    includeExtension: boolean = true,
+  ): string {
+    const sanitizeToken = (val: string, spaceReplacement: string = "-"): string =>
+      val
+        .trim()
+        .replace(/[\\/:*?"<>|]+/g, "")
+        .replace(/\s+/g, spaceReplacement)
+        .replace(/_+/g, "_")
+        .replace(/^[-_]+|[-_]+$/g, "");
+
+    const parts: string[] = [];
+
+    if (filters.versionMode === "all") {
+      parts.push("All_Versions");
+    }
+
+    if (filters.financialYear && filters.financialYear !== "ALL") {
+      const fyRange = formatFiscalYearDisplayRange(filters.financialYear);
+      if (fyRange) {
+        parts.push(`FY_${fyRange}`);
+      }
+    }
+
+    if (filters.status && filters.status.toUpperCase() !== "ALL") {
+      const upperStatus = filters.status.toUpperCase();
+      const statusLabelMap: Record<string, string> = {
+        IN_APPROVAL: "In_Approval",
+        APPROVED: "Approved",
+        SEND_BACK: "Send_Back",
+        REVISED: "Send_Back",
+        REJECTED: "Rejected",
+      };
+      const token = statusLabelMap[upperStatus] || sanitizeToken(filters.status, "_");
+      if (token) {
+        parts.push(token);
+      }
+    }
+
+    if (filters.category && filters.category.toUpperCase() !== "ALL") {
+      const token = sanitizeToken(filters.category);
+      if (token) {
+        parts.push(token);
+      }
+    }
+
+    if (filters.sbu && filters.sbu.toUpperCase() !== "ALL") {
+      const token = sanitizeToken(filters.sbu, "-");
+      if (token) {
+        parts.push(token);
+      }
+    }
+
+    if (filters.owner && filters.owner.trim()) {
+      const token = sanitizeToken(filters.owner, "-");
+      if (token) {
+        parts.push(token);
+      }
+    }
+
+    if (filters.dateFrom && filters.dateTo) {
+      parts.push(`${filters.dateFrom}_to_${filters.dateTo}`);
+    } else if (filters.dateFrom) {
+      parts.push(`From_${filters.dateFrom}`);
+    } else if (filters.dateTo) {
+      parts.push(`To_${filters.dateTo}`);
+    }
+
+    if (filters.searchTerm && filters.searchTerm.trim()) {
+      const token = sanitizeToken(filters.searchTerm, "-");
+      if (token) {
+        parts.push(`Search_${token}`);
+      }
+    }
+
+    const base = parts.length > 0 ? `CER_Report_${parts.join("_")}` : "CER_Report_All";
+    const safeBase =
+      base.length > 180 ? base.substring(0, 180).replace(/[-_]+$/, "") : base;
+    return includeExtension ? `${safeBase}.xlsx` : safeBase;
+  }
+
+  /**
    * What: Neutralizes spreadsheet formula injection triggers (`=`, `+`, `-`, `@`, `\t`, `\r`) via `disarmFormulaInjection`.
    * Why: Protects Excel consumers against CWE-1236 CSV/XLS formula execution payloads.
    * When: Applied to text fields inside `mapProposalToExportRow`.
@@ -211,6 +301,7 @@ export class ExcelExportService {
     proposals: ICERProposal[],
     reportTitle: string = "CERProposals_Report",
     chunkSize: number = 500,
+    exactFileName?: string,
   ): Promise<void> {
     if (!proposals || proposals.length === 0) {
       alert("No data available to export.");
@@ -233,7 +324,9 @@ export class ExcelExportService {
     XLSX.utils.book_append_sheet(workbook, worksheet, "CERProposals");
 
     const now = new Date().toISOString().split("T")[0];
-    const fileName = `${reportTitle}_${now}.xlsx`;
+    const fileName = exactFileName
+      ? (exactFileName.toLowerCase().endsWith(".xlsx") ? exactFileName : `${exactFileName}.xlsx`)
+      : `${reportTitle}_${now}.xlsx`;
     XLSX.writeFile(workbook, fileName);
   }
 
@@ -355,8 +448,12 @@ export class ExcelExportService {
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "CERProposals");
 
-    const now = new Date().toISOString().split("T")[0];
-    const fileName = `${reportTitle}${versionScope === "ALL" ? "_AllVersions" : ""}_${now}.xlsx`;
+    const fileName =
+      reportTitle && reportTitle !== "CERProposals_Report"
+        ? reportTitle.toLowerCase().endsWith(".xlsx")
+          ? reportTitle
+          : `${reportTitle}_${new Date().toISOString().split("T")[0]}.xlsx`
+        : this.buildDynamicExportFileName(filters, true);
     XLSX.writeFile(workbook, fileName);
 
     if (onProgress) {

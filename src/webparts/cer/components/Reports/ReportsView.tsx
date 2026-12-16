@@ -324,33 +324,41 @@ export const ReportsView: React.FC<IReportsViewProps> = ({
    */
   const handleExportExcel = async () => {
     const toastId = toast.loading("Initializing export...", "Exporting Excel");
+    const exportFilters = {
+      searchTerm: listSearchTerm,
+      status: listStatusFilter,
+      category: listCategoryFilter,
+      sbu: listSbuFilter,
+      owner: listOwnerFilter,
+      dateFrom: listDateFrom,
+      dateTo: listDateTo,
+      financialYear: listFiscalYearFilter,
+      versionMode: listVersionFilter === "ALL" ? ("all" as const) : ("latest" as const),
+      excludeDrafts: true,
+    };
+    const dynamicFileName = ExcelExportService.buildDynamicExportFileName(exportFilters, true);
+
     try {
       setIsExporting(true);
       if (dataService) {
         await ExcelExportService.exportAllMatchingProposalsAsync(
           dataService,
-          {
-            searchTerm: listSearchTerm,
-            status: listStatusFilter,
-            category: listCategoryFilter,
-            sbu: listSbuFilter,
-            owner: listOwnerFilter,
-            dateFrom: listDateFrom,
-            dateTo: listDateTo,
-            financialYear: listFiscalYearFilter,
-            versionMode: listVersionFilter === "ALL" ? "all" : "latest",
-            excludeDrafts: true,
-          },
-          "CERProposals_Report",
+          exportFilters,
+          undefined,
           (statusMsg) => toast.update(toastId, { message: statusMsg })
         );
       } else {
-        await ExcelExportService.exportProposalListAsync(filteredListProposals, "CERProposals_Report");
+        await ExcelExportService.exportProposalListAsync(
+          filteredListProposals,
+          "CERProposals_Report",
+          500,
+          dynamicFileName
+        );
       }
       toast.update(toastId, {
         type: "success",
         title: "Excel Ready",
-        message: "CER Proposals Excel report downloaded successfully.",
+        message: `${dynamicFileName} downloaded successfully.`,
         duration: 4000,
       });
     } catch (err: any) {

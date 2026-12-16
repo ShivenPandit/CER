@@ -18,6 +18,11 @@ import { ApprovalDecisionModal } from "../ApprovalWorkflow/ApprovalDecisionModal
 import { BulkApprovalModal } from "./BulkApprovalModal";
 import { PermissionService } from "../../services/PermissionService";
 import { useToast } from "../Shared/ToastProvider";
+import {
+  formatFiscalYearDisplayRange,
+  getProposalFiscalYear,
+  resolveNormalizedPhasingLabels,
+} from "../../utils/dateUtils";
 
 interface IPendingApprovalsViewProps {
   dataService: ICERDataService;
@@ -50,6 +55,7 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
   const [levels, setLevels] = useState<IWorkflowLevel[]>(initialWorkflowLevels || []);
   const [isLoading, setIsLoading] = useState<boolean>(!initialProposals || initialProposals.length === 0);
   const [searchTerm, setSearchTerm] = useState("");
+  const [fiscalYearFilter, setFiscalYearFilter] = useState<string>("ALL");
   const [sortField, setSortField] = useState<string>("amount");
   const [sortAsc, setSortAsc] = useState<boolean>(false);
   const [selectedProposal, setSelectedProposal] = useState<ICERProposal | null>(null);
@@ -151,7 +157,7 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
   // Filter proposals awaiting action by current user:
   // Only proposals where the current user is the designated Project Owner (on PO stages)
   // or the explicitly assigned Approver for that specific level in their assigned SBU
-  const pendingList = React.useMemo(() => {
+  const authorizedPendingList = React.useMemo(() => {
     return proposals.filter((p) => {
       if (p.status !== "In Approval") return false;
 
@@ -184,7 +190,25 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
         );
 
       return PermissionService.canApproveCER(p, currentUser, stageConfig).allowed;
-    }).filter((p) => {
+    });
+  }, [proposals, levels, currentUser]);
+
+  // Dynamic Financial Year options derived from proposals currently awaiting user's approval
+  const availableFiscalYears = React.useMemo(() => {
+    const fySet = new Set<string>();
+    authorizedPendingList.forEach((p) => {
+      const fy = getProposalFiscalYear(p);
+      if (fy) fySet.add(fy);
+    });
+    return Array.from(fySet).sort((a, b) => a.localeCompare(b));
+  }, [authorizedPendingList]);
+
+  // Apply Financial Year and Search query filters onto the authorized approval queue
+  const pendingList = React.useMemo(() => {
+    return authorizedPendingList.filter((p) => {
+      if (fiscalYearFilter !== "ALL" && getProposalFiscalYear(p) !== fiscalYearFilter) {
+        return false;
+      }
       // Search query across ID, Number, Project Name, Owner, SBU
       if (!searchTerm.trim()) return true;
       const q = searchTerm.toLowerCase();
@@ -196,7 +220,25 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
       const sbuMatch = (p.sbu || "").toLowerCase().includes(q);
       return idMatch || noMatch || cerMatch || nameMatch || ownerMatch || sbuMatch;
     });
-  }, [proposals, levels, currentUser, searchTerm]);
+  }, [authorizedPendingList, fiscalYearFilter, searchTerm]);
+
+  // Prune any selected checkboxes when rows are filtered out via FY or Search
+  useEffect(() => {
+    setSelectedProposalIds((prev) => {
+      if (prev.size === 0) return prev;
+      const visibleSet = new Set(pendingList.map((p) => p.cerprno));
+      let changed = false;
+      const next = new Set<string>();
+      Array.from(prev).forEach((id) => {
+        if (visibleSet.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [pendingList]);
 
   // Column Sorting Logic
   const handleSort = (field: string) => {
@@ -235,9 +277,9 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
           valA = a.payable || "";
           valB = b.payable || "";
           break;
-        case "ben_npv":
-          valA = a.ben_npv ?? 0;
-          valB = b.ben_npv ?? 0;
+        case "capex_fy":
+          valA = Number(a.capex_fy) || 0;
+          valB = Number(b.capex_fy) || 0;
           break;
         case "cb_amnt":
           valA = a.cb_amnt ?? 0;
@@ -275,6 +317,14 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
 
   const selectedPendingAmount = React.useMemo(() => {
     return selectedProposalsList.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  }, [selectedProposalsList]);
+
+  const totalFyAmount = React.useMemo(() => {
+    return pendingList.reduce((sum, p) => sum + (Number(p.capex_fy) || 0), 0);
+  }, [pendingList]);
+
+  const selectedFyAmount = React.useMemo(() => {
+    return selectedProposalsList.reduce((sum, p) => sum + (Number(p.capex_fy) || 0), 0);
   }, [selectedProposalsList]);
 
   const allVisibleSelected =
@@ -463,66 +513,332 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
   };
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* Header & Controls */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-subtle flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          {onCancel && (
-            <button
-              onClick={onCancel}
-              className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors shrink-0"
-              title="Go back"
-              aria-label="Go back"
+    <div className="space-y-3 sm:space-y-4 cer-pending-scope">
+      <style>{`
+        .cer-pending-scope .cer-pa-header {
+          background: #ffffff;
+          border: 1px solid rgba(226, 232, 240, 0.9);
+          border-radius: 16px;
+          padding: 12px 16px;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+        }
+        .cer-pending-scope .cer-pa-left {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 12px;
+          flex-shrink: 0;
+        }
+        .cer-pending-scope .cer-pa-title-wrap {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+        .cer-pending-scope .cer-pa-back-btn {
+          padding: 6px;
+          border-radius: 8px;
+          color: #64748b;
+          background: transparent;
+          border: none;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .cer-pending-scope .cer-pa-back-btn:hover {
+          color: #0f172a;
+          background: #f1f5f9;
+        }
+        .cer-pending-scope .cer-pa-title {
+          margin: 0;
+          font-size: 20px;
+          font-weight: 700;
+          color: #0f172a;
+          letter-spacing: -0.015em;
+          line-height: 1.2;
+        }
+        .cer-pending-scope .cer-pa-subtitle {
+          margin: 2px 0 0 0;
+          font-size: 11.5px;
+          color: #64748b;
+          line-height: 1.2;
+        }
+        .cer-pending-scope .cer-pa-fy-card {
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          background: #ffffff;
+          border: 1px solid #cbd5e1;
+          border-radius: 10px;
+          padding: 6px 10px;
+          min-height: 52px;
+          box-sizing: border-box;
+          flex-shrink: 0;
+        }
+        .cer-pending-scope .cer-pa-fy-label {
+          font-size: 11px;
+          font-weight: 500;
+          color: #64748b;
+          line-height: 1.15;
+          white-space: nowrap;
+        }
+        .cer-pending-scope .cer-pa-fy-select {
+          background: transparent;
+          border: none;
+          outline: none;
+          font-size: 13px;
+          font-weight: 700;
+          color: #0f172a;
+          cursor: pointer;
+          padding: 0 12px 0 0;
+          margin-top: 2px;
+          line-height: 1.2;
+          min-width: 82px;
+        }
+        .cer-pending-scope .cer-pa-right {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 10px;
+          width: 100%;
+        }
+        .cer-pending-scope .cer-pa-search-wrap {
+          position: relative;
+          width: 100%;
+          flex-shrink: 0;
+        }
+        .cer-pending-scope .cer-pa-search-icon {
+          position: absolute;
+          left: 11px;
+          top: 50%;
+          transform: translateY(-50%);
+          width: 15px;
+          height: 15px;
+          color: #94a3b8;
+          pointer-events: none;
+        }
+        .cer-pending-scope .cer-pa-search-input {
+          width: 100%;
+          height: 44px;
+          padding: 0 12px 0 34px;
+          background: #ffffff;
+          border: 1px solid #cbd5e1;
+          border-radius: 10px;
+          font-size: 13px;
+          color: #0f172a;
+          box-sizing: border-box;
+          outline: none;
+        }
+        .cer-pending-scope .cer-pa-search-input:focus {
+          border-color: #012964;
+          box-shadow: 0 0 0 2px rgba(1, 41, 100, 0.14);
+        }
+        .cer-pending-scope .cer-pa-stats-group {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 10px;
+          width: 100%;
+        }
+        .cer-pending-scope .cer-pa-stat-card {
+          flex: 1 1 auto;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          background: #f8fafc;
+          border: 1px solid #e2e8f0;
+          border-radius: 10px;
+          padding: 6px 12px;
+          min-height: 52px;
+          min-width: 124px;
+          box-sizing: border-box;
+          white-space: nowrap;
+        }
+        .cer-pending-scope .cer-pa-stat-label {
+          font-size: 11px;
+          font-weight: 500;
+          color: #64748b;
+          line-height: 1.15;
+        }
+        .cer-pending-scope .cer-pa-stat-value {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-size: 14px;
+          font-weight: 800;
+          color: #0f172a;
+          line-height: 1.2;
+          margin-top: 2px;
+        }
+        .cer-pending-scope .cer-pa-stat-sel {
+          font-size: 11px;
+          font-weight: 600;
+          color: #059669;
+          line-height: 1.15;
+          margin-top: 2px;
+        }
+        .cer-pending-scope .cer-pa-bulk-btn {
+          flex: 1 1 auto;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          height: 44px;
+          padding: 0 16px;
+          border-radius: 10px;
+          font-size: 13px;
+          font-weight: 700;
+          white-space: nowrap;
+          flex-shrink: 0;
+          box-sizing: border-box;
+          transition: all 0.15s ease;
+        }
+        .cer-pending-scope .cer-pa-bulk-btn--active {
+          background: #059669;
+          color: #ffffff;
+          border: 1px solid #059669;
+          cursor: pointer;
+          box-shadow: 0 1px 2px rgba(5, 150, 105, 0.25);
+        }
+        .cer-pending-scope .cer-pa-bulk-btn--active:hover {
+          background: #047857;
+        }
+        .cer-pending-scope .cer-pa-bulk-btn--disabled {
+          background: #f1f5f9;
+          color: #94a3b8;
+          border: 1px solid #e2e8f0;
+          cursor: not-allowed;
+        }
+        @media (min-width: 640px) {
+          .cer-pending-scope .cer-pa-search-wrap {
+            width: 190px;
+          }
+          .cer-pending-scope .cer-pa-stats-group {
+            width: auto;
+            flex-wrap: nowrap;
+          }
+          .cer-pending-scope .cer-pa-stat-card,
+          .cer-pending-scope .cer-pa-bulk-btn {
+            flex: 0 0 auto;
+          }
+        }
+        @media (min-width: 1024px) {
+          .cer-pending-scope .cer-pa-header {
+            flex-wrap: nowrap;
+            padding: 12px 18px;
+          }
+          .cer-pending-scope .cer-pa-left {
+            flex-wrap: nowrap;
+            gap: 16px;
+          }
+          .cer-pending-scope .cer-pa-right {
+            flex-wrap: nowrap;
+            width: auto;
+            justify-content: flex-end;
+            margin-left: auto;
+          }
+        }
+        @media (min-width: 1280px) {
+          .cer-pending-scope .cer-pa-search-wrap {
+            width: 205px;
+          }
+        }
+      `}</style>
+
+      {/* Compact Single-Row Header & Controls (~85-95px on desktop) */}
+      <div className="cer-pa-header">
+        {/* Left: Title + Financial Year Filter */}
+        <div className="cer-pa-left">
+          <div className="cer-pa-title-wrap">
+            {onCancel && (
+              <button
+                type="button"
+                onClick={onCancel}
+                className="cer-pa-back-btn"
+                title="Go back"
+                aria-label="Go back"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            )}
+            <div>
+              <h2 className="cer-pa-title">Pending Approvals</h2>
+              <p className="cer-pa-subtitle">Review and act on pending CER requests</p>
+            </div>
+          </div>
+
+          {/* Compact Financial Year Dropdown Card next to Title */}
+          <div className="cer-pa-fy-card">
+            <label htmlFor="pending-approvals-fy-filter" className="cer-pa-fy-label">
+              Financial Year
+            </label>
+            <select
+              id="pending-approvals-fy-filter"
+              aria-label="Filter pending approvals by Financial Year"
+              value={fiscalYearFilter}
+              onChange={(e) => setFiscalYearFilter(e.target.value)}
+              className="cer-pa-fy-select"
             >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
-          )}
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-              Pending Approvals
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Review and act on capital expenditure requests awaiting your approval
-            </p>
+              <option value="ALL">All</option>
+              {availableFiscalYears.map((fy) => (
+                <option key={fy} value={fy}>
+                  {formatFiscalYearDisplayRange(fy)}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto">
-          {/* Search proposals */}
-          <div className="relative w-full sm:w-56 md:w-60">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        {/* Right Controls: Search + Compact Summary Cards + Bulk Approve */}
+        <div className="cer-pa-right">
+          {/* Compact Search Bar (~190-205px on desktop) */}
+          <div className="cer-pa-search-wrap">
+            <Search className="cer-pa-search-icon" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search queue..."
-              className="w-full h-10 pl-9 pr-3.5 bg-white border border-slate-300 hover:border-slate-400 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#012964]/20 focus:border-[#012964] transition-all"
+              className="cer-pa-search-input"
             />
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
-            {/* CER Amount Total */}
-            <div className="flex-1 sm:flex-initial flex items-center gap-2 h-10 px-3.5 bg-slate-50 border border-slate-200/90 rounded-xl shadow-2xs whitespace-nowrap">
-              <span className="text-xs text-slate-500 font-medium">Total CER:</span>
-              <span className="font-mono font-extrabold text-xs sm:text-sm text-slate-900">
-                USD {totalPendingAmount.toLocaleString()}
-              </span>
+          <div className="cer-pa-stats-group">
+            {/* Compact Total FY Amount Card */}
+            <div className="cer-pa-stat-card">
+              <span className="cer-pa-stat-label">Total FY Amount</span>
+              <span className="cer-pa-stat-value">USD {totalFyAmount.toLocaleString()}</span>
               {selectedProposalIds.size > 0 && (
-                <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                  {selectedProposalIds.size} sel (USD {selectedPendingAmount.toLocaleString()})
+                <span className="cer-pa-stat-sel">
+                  {selectedProposalIds.size} sel · USD {selectedFyAmount.toLocaleString()}
                 </span>
               )}
             </div>
 
-            {/* Bulk Approve Button: Disabled/grey when 0 selected, clickable light green when >= 1 selected */}
+            {/* Compact Total CER Card */}
+            <div className="cer-pa-stat-card">
+              <span className="cer-pa-stat-label">Total CER</span>
+              <span className="cer-pa-stat-value">USD {totalPendingAmount.toLocaleString()}</span>
+              {selectedProposalIds.size > 0 && (
+                <span className="cer-pa-stat-sel">
+                  {selectedProposalIds.size} sel · USD {selectedPendingAmount.toLocaleString()}
+                </span>
+              )}
+            </div>
+
+            {/* Bulk Approve Button (far right) */}
             <button
               type="button"
               onClick={() => setIsBulkModalOpen(true)}
               disabled={selectedProposalIds.size === 0}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-2xs select-none ${
+              className={`cer-pa-bulk-btn ${
                 selectedProposalIds.size > 0
-                  ? "bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 text-white shadow-emerald-500/20 cursor-pointer hover:scale-[1.02]"
-                  : "bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-90"
+                  ? "cer-pa-bulk-btn--active"
+                  : "cer-pa-bulk-btn--disabled"
               }`}
               title={
                 selectedProposalIds.size > 0
@@ -539,7 +855,7 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
 
       {/* Modern Enterprise Data Table */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-subtle overflow-hidden flex flex-col">
-        <div className="overflow-x-auto max-h-[calc(100vh-230px)] min-h-[300px] overflow-y-auto">
+        <div className="overflow-x-auto max-h-[calc(100vh-195px)] min-h-[300px] overflow-y-auto">
           <table className="w-full text-left border-collapse min-w-[980px]">
             {/* Sticky Header */}
             <thead className="bg-slate-50 border-b border-slate-200 text-[11px] sm:text-xs font-semibold text-slate-600 uppercase tracking-wider sticky top-0 z-10 shadow-2xs">
@@ -599,13 +915,13 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
                   </div>
                 </th>
 
-                {/* 6. NPV / IRR */}
+                {/* 6. Financial Year (Capex FY Amount + FY Label) */}
                 <th
-                  onClick={() => handleSort("ben_npv")}
+                  onClick={() => handleSort("capex_fy")}
                   className="py-3 px-3.5 sm:px-4 cursor-pointer hover:bg-slate-100/80 transition-colors select-none"
                 >
                   <div className="flex items-center gap-1.5">
-                    <span>NPV / IRR</span>
+                    <span>Financial Year</span>
                     <ArrowUpDown className="w-3 h-3 text-slate-400" />
                   </div>
                 </th>
@@ -702,16 +1018,19 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
                       <CheckCircle2 className="w-10 h-10 text-emerald-500 opacity-80" />
                       <h3 className="font-bold text-slate-800 text-base">No Pending Approvals</h3>
                       <p className="text-xs sm:text-sm text-slate-500 max-w-sm">
-                        {searchTerm
-                          ? "No matching tasks found for your search."
+                        {searchTerm || fiscalYearFilter !== "ALL"
+                          ? "No matching tasks found for your active search or financial year filter."
                           : "You have reviewed all pending proposals. No tasks currently awaiting your action."}
                       </p>
-                      {searchTerm && (
+                      {(searchTerm || fiscalYearFilter !== "ALL") && (
                         <button
-                          onClick={() => setSearchTerm("")}
+                          onClick={() => {
+                            setSearchTerm("");
+                            setFiscalYearFilter("ALL");
+                          }}
                           className="mt-2 text-xs font-bold text-[#012964] hover:underline cursor-pointer"
                         >
-                          Clear search
+                          Clear filters
                         </button>
                       )}
                     </div>
@@ -798,20 +1117,18 @@ export const PendingApprovalsView: React.FC<IPendingApprovalsViewProps> = ({
                         )}
                       </td>
 
-                      {/* 6. NPV / IRR */}
+                      {/* 6. Financial Year (Capex Amount & FY Label) */}
                       <td className="py-3 px-3.5 sm:px-4 whitespace-nowrap">
-                        <div className="flex flex-col text-xs leading-tight">
-                          <span className="font-semibold text-slate-800">
-                            {prop.ben_npv !== undefined && prop.ben_npv !== null && Number(prop.ben_npv) !== 0
-                              ? `$${Number(prop.ben_npv).toLocaleString()} mm`
-                              : "—"}
-                          </span>
-                          <span className="text-[11px] text-slate-500 font-medium">
-                            {prop.ben_irr !== undefined && prop.ben_irr !== null && Number(prop.ben_irr) !== 0
-                              ? `${prop.ben_irr}% IRR`
-                              : "—"}
-                          </span>
-                        </div>
+                        {(() => {
+                          const fyLabel = resolveNormalizedPhasingLabels(prop).ph_fy_label;
+                          const fyCapex = Number(prop.capex_fy) || 0;
+                          return (
+                            <span className="font-mono font-semibold text-xs sm:text-[13px] text-slate-900">
+                              {fyCapex.toLocaleString()}{" "}
+                              <span className="font-sans font-medium text-slate-600">({fyLabel})</span>
+                            </span>
+                          );
+                        })()}
                       </td>
 
                       {/* 7. Corporate Budget Amount */}

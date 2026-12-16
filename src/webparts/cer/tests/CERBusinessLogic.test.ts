@@ -2468,4 +2468,97 @@ describe("CER Management System - Business Logic & Requirements Tests", () => {
     expect(archivedExcelRow["Version Scope"]).toBeUndefined();
     expect(getProposalFiscalYear(allVersions[0])).toBe("FY 2027-28");
   });
+
+  // PENDING-TABLE-04: Pending Approvals Financial Year Column, Filter & Total FY Amount
+  test("PENDING-TABLE-04: Formats Capex FY amount + FY label, filters by FY, and sums Total FY Amount for all & selected rows", () => {
+    const queue: ICERProposal[] = [
+      {
+        id: "1",
+        cerprno: "CER-2026-0001",
+        amount: 3000,
+        capex_fy: 300,
+        ph_fy_label: "FY 26-27", // legacy 2-digit stored label
+        status: "In Approval",
+      } as any,
+      {
+        id: "2",
+        cerprno: "CER-2026-0002",
+        amount: 2000,
+        capex_fy: 750,
+        ph_fy_label: "FY 2027-28",
+        status: "In Approval",
+      } as any,
+      {
+        id: "3",
+        cerprno: "CER-2026-0003",
+        amount: 1500,
+        capex_fy: 500,
+        ph_fy_label: "FY 2026-27",
+        status: "In Approval",
+      } as any,
+    ];
+
+    const formatCell = (p: ICERProposal) => {
+      const fyLabel = resolveNormalizedPhasingLabels(p).ph_fy_label;
+      return `${(Number(p.capex_fy) || 0).toLocaleString()} (${fyLabel})`;
+    };
+
+    expect(formatCell(queue[0])).toBe("300 (FY 2026-27)");
+    expect(formatCell(queue[1])).toBe("750 (FY 2027-28)");
+
+    // Total FY Amount across all queue rows
+    const allFyTotal = queue.reduce((s, p) => s + (Number(p.capex_fy) || 0), 0);
+    expect(allFyTotal).toBe(1550);
+
+    // Filtered by FY 2026-27
+    const fy26Filtered = queue.filter((p) => getProposalFiscalYear(p) === "FY 2026-27");
+    expect(fy26Filtered.length).toBe(2);
+    expect(fy26Filtered.reduce((s, p) => s + (Number(p.capex_fy) || 0), 0)).toBe(800);
+
+    // Selected subset (e.g. only CER-2026-0001)
+    const selectedSet = new Set(["CER-2026-0001"]);
+    const selectedFyTotal = fy26Filtered
+      .filter((p) => selectedSet.has(p.cerprno))
+      .reduce((s, p) => s + (Number(p.capex_fy) || 0), 0);
+    expect(selectedFyTotal).toBe(300);
+  });
+
+  // EXCEL-FILENAME-01: Dynamic Excel Export Filename from Active Reports Filters
+  test("EXCEL-FILENAME-01: Builds dynamic Excel filenames matching applied filters and omits defaults", () => {
+    expect(ExcelExportService.buildDynamicExportFileName({})).toBe("CER_Report_All.xlsx");
+    expect(
+      ExcelExportService.buildDynamicExportFileName({
+        versionMode: "latest",
+        status: "ALL",
+        financialYear: "ALL",
+        category: "ALL",
+        sbu: "ALL",
+      })
+    ).toBe("CER_Report_All.xlsx");
+
+    expect(
+      ExcelExportService.buildDynamicExportFileName({
+        financialYear: "FY 2026-27",
+      })
+    ).toBe("CER_Report_FY_2026-27.xlsx");
+
+    expect(
+      ExcelExportService.buildDynamicExportFileName({
+        financialYear: "FY 2026-27",
+        status: "APPROVED",
+        category: "Vital",
+        sbu: "RJ North",
+      })
+    ).toBe("CER_Report_FY_2026-27_Approved_Vital_RJ-North.xlsx");
+
+    expect(
+      ExcelExportService.buildDynamicExportFileName({
+        versionMode: "all",
+        status: "IN_APPROVAL",
+        owner: "Shiven / Pandit",
+        dateFrom: "2026-04-01",
+        dateTo: "2026-12-31",
+      })
+    ).toBe("CER_Report_All_Versions_In_Approval_Shiven-Pandit_2026-04-01_to_2026-12-31.xlsx");
+  });
 });
